@@ -5,6 +5,8 @@ public class Protocol {
     // max ukuran dikirim dalam satu waktu
     static final long MAX_FILE_SIZE = 4L * 1024 * 1024 * 1024; // 4GB
 
+    record FileInfo(String filename, long sizeInBytes){}
+
     static void sendFile(Path fileToSend, DataOutputStream networkOutput) throws IOException {
         networkOutput.writeUTF(fileToSend.getFileName().toString());
         networkOutput.writeLong(Files.size(fileToSend));
@@ -12,11 +14,12 @@ public class Protocol {
         networkOutput.flush();
     }
 
-    static Path receiveFile(DataInputStream networkInput, Path destinationFolder) throws IOException {
+    static FileInfo readFileInfo(DataInputStream networkInput) throws IOException {
         String incomingFileName = networkInput.readUTF();
         long incomingFileSize = networkInput.readLong();
 
         Path fileNameForPathCheck = Paths.get(incomingFileName).getFileName();
+
         boolean isUnsafeFileName = fileNameForPathCheck == null
                 || !fileNameForPathCheck.toString().equals(incomingFileName)
                 || incomingFileName.isEmpty()
@@ -26,10 +29,17 @@ public class Protocol {
         if (isUnsafeFileName) {
             throw new IOException("Unsafe file name: " + incomingFileName);
         }
-
-        if (incomingFileSize < 0 ||  incomingFileSize > MAX_FILE_SIZE) {
-            throw new IOException("Invalid file size");
+        if (incomingFileSize < 0 || incomingFileSize > MAX_FILE_SIZE) {
+            throw new IOException("Invalid file size: " + incomingFileSize);
         }
+
+        return new FileInfo(incomingFileName, incomingFileSize);
+    }
+
+    static Path receiveFile(DataInputStream networkInput, Path destinationFolder) throws IOException {
+        FileInfo fileInfo = readFileInfo(networkInput);
+        String incomingFileName = fileInfo.filename();
+        long incomingFileSize = fileInfo.sizeInBytes();
 
         Path partialFile = Files.createTempFile(destinationFolder, "incoming-", ".part");
         try {
