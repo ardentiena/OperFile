@@ -2,14 +2,17 @@ import java.io.*;
 import java.nio.file.*;
 
 public class Protocol {
-    // max ukuran dikirim dalam satu waktu
-    static final long MAX_FILE_SIZE = 4L * 1024 * 1024 * 1024; // 4GB
+    static final long MAX_FILE_SIZE_IN_BYTES = 4L * 1024 * 1024 * 1024; // 4 GiB
 
-    record FileInfo(String filename, long sizeInBytes){}
+    record FileInfo(String fileName, long sizeInBytes) {}
 
-    static void sendFile(Path fileToSend, DataOutputStream networkOutput) throws IOException {
+    static void sendFileInfo(Path fileToSend, DataOutputStream networkOutput) throws IOException {
         networkOutput.writeUTF(fileToSend.getFileName().toString());
         networkOutput.writeLong(Files.size(fileToSend));
+        networkOutput.flush();
+    }
+
+    static void sendFileContent(Path fileToSend, DataOutputStream networkOutput) throws IOException {
         Files.copy(fileToSend, networkOutput);
         networkOutput.flush();
     }
@@ -29,26 +32,23 @@ public class Protocol {
         if (isUnsafeFileName) {
             throw new IOException("Unsafe file name: " + incomingFileName);
         }
-        if (incomingFileSize < 0 || incomingFileSize > MAX_FILE_SIZE) {
+        if (incomingFileSize < 0 || incomingFileSize > MAX_FILE_SIZE_IN_BYTES) {
             throw new IOException("Invalid file size: " + incomingFileSize);
         }
 
         return new FileInfo(incomingFileName, incomingFileSize);
     }
 
-    static Path receiveFile(DataInputStream networkInput, Path destinationFolder) throws IOException {
-        FileInfo fileInfo = readFileInfo(networkInput);
-        String incomingFileName = fileInfo.filename();
-        long incomingFileSize = fileInfo.sizeInBytes();
-
-        Path partialFile = Files.createTempFile(destinationFolder, "incoming-", ".part");
+    static Path receiveFileContent(DataInputStream networkInput, Path downloadFolder,
+                                   FileInfo fileInfo) throws IOException {
+        Path partialFile = Files.createTempFile(downloadFolder, "incoming-", ".part");
         try {
-            try(OutputStream partialFileOutput = Files.newOutputStream(partialFile)) {
+            try (OutputStream partialFileOutput = Files.newOutputStream(partialFile)) {
                 byte[] chunkBuffer = new byte[64 * 1024];
-                long bytesRemaining = incomingFileSize;
+                long bytesRemaining = fileInfo.sizeInBytes();
 
                 while (bytesRemaining > 0) {
-                    int maxBytesToRead = (int) Math.min(MAX_FILE_SIZE, bytesRemaining);
+                    int maxBytesToRead = (int) Math.min(chunkBuffer.length, bytesRemaining);
                     int bytesRead = networkInput.read(chunkBuffer, 0, maxBytesToRead);
                     if (bytesRead == -1) throw new EOFException("Connection closed early");
 
@@ -56,7 +56,7 @@ public class Protocol {
                     bytesRemaining -= bytesRead;
                 }
             }
-            return Files.move(partialFile, destinationFolder.resolve(incomingFileName));
+            return Files.move(partialFile, downloadFolder.resolve(fileInfo.fileName()));
         } finally {
             Files.deleteIfExists(partialFile);
         }

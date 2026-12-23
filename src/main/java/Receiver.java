@@ -1,28 +1,36 @@
-import java.io.DataInputStream;
-import java.io.DataOutputStream;
-import java.io.IOException;
-import java.net.InetAddress;
-import java.net.ServerSocket;
-import java.net.Socket;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
+import java.io.*;
+import java.net.*;
+import java.nio.file.*;
+import java.util.Scanner;
 
 public class Receiver {
     public static void main(String[] args) throws IOException {
-        Path folder = Files.createDirectories(Paths.get("Received"));
+        Path downloadFolder = Files.createDirectories(Paths.get("received"));
+        Scanner keyboard = new Scanner(System.in);
 
-        try(ServerSocket serverSocket = new ServerSocket(5050, 50, InetAddress.getLoopbackAddress())){
-            System.out.println("Listening on port 5050");
-            while(true){
-                try (Socket socket = serverSocket.accept()){
-                    socket.setSoTimeout(30_000);
-                    DataInputStream dataInputStream = new DataInputStream(socket.getInputStream());
-                    DataOutputStream dataOutputStream = new DataOutputStream(socket.getOutputStream());
+        try (ServerSocket serverSocket = new ServerSocket(5050, 50, InetAddress.getLoopbackAddress())) {
+            System.out.println("Waiting on port 5050");
 
-                    Path saved = Protocol.receiveFile(dataInputStream, folder);
-                    dataOutputStream.writeBoolean(true);
-                    System.out.println("Saved: " + saved);
+            while (true) {
+                try (Socket senderSocket = serverSocket.accept()) {
+                    senderSocket.setSoTimeout(30_000);
+                    DataInputStream networkInput = new DataInputStream(senderSocket.getInputStream());
+                    DataOutputStream networkOutput = new DataOutputStream(senderSocket.getOutputStream());
+
+                    Protocol.FileInfo fileInfo = Protocol.readFileInfo(networkInput);
+
+                    System.out.println("Terima " + fileInfo.fileName()
+                            + " (" + fileInfo.sizeInBytes() + " byte)? (y/n)");
+                    boolean isAccepted = keyboard.nextLine().trim().equalsIgnoreCase("y");
+                    networkOutput.writeBoolean(isAccepted);
+
+                    if (isAccepted) {
+                        Path savedFile = Protocol.receiveFileContent(networkInput, downloadFolder, fileInfo);
+                        networkOutput.writeBoolean(true);
+                        System.out.println("Saved " + savedFile);
+                    } else {
+                        System.out.println("Ditolak");
+                    }
                 } catch (Exception e) {
                     System.out.println("Transfer failed: " + e);
                 }

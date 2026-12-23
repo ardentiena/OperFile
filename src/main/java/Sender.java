@@ -1,15 +1,24 @@
 import java.io.*;
-import java.net.Socket;
-import java.nio.file.Paths;
+import java.net.*;
+import java.nio.file.*;
 
 public class Sender {
     public static void main(String[] args) throws IOException {
-        try(Socket socket = new Socket(args[0], 5050)) {
-            DataOutputStream out = new DataOutputStream(socket.getOutputStream());
-            DataInputStream in = new DataInputStream(socket.getInputStream());
+        Path fileToSend = Paths.get(args[1]);
 
-            Protocol.sendFile(Paths.get(args[1]), out);
-            if(in.readBoolean()) System.out.println("Delivered");
+        try (Socket receiverSocket = new Socket(args[0], 5050)) {
+            DataOutputStream networkOutput = new DataOutputStream(receiverSocket.getOutputStream());
+            DataInputStream networkInput = new DataInputStream(receiverSocket.getInputStream());
+
+            Protocol.sendFileInfo(fileToSend, networkOutput);
+
+            if (!networkInput.readBoolean()) {
+                System.out.println("Ditolak oleh penerima");
+                return;
+            }
+
+            Protocol.sendFileContent(fileToSend, networkOutput);
+            if (networkInput.readBoolean()) System.out.println("Delivered");
         }
     }
 }
