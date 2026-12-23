@@ -14,9 +14,6 @@ Simple file transfer between devices over a local network, built with Java.
 - Desktop app (JavaFX) and Android app
 - Pairing and encryption
 
-## Run
-Requires Java 17+ and IntelliJ IDEA.
-
 1. Run `Receiver`.
 2. Run `Sender` with the arguments `127.0.0.1 test.txt`.
 3. Type `y` in the `Receiver` console to accept.
