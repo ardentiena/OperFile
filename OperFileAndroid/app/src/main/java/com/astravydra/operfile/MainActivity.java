@@ -35,6 +35,14 @@ import android.net.wifi.WifiManager;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 
+import android.content.SharedPreferences;
+import javax.net.ssl.*;
+import java.security.MessageDigest;
+import java.security.cert.CertificateException;
+import java.security.cert.X509Certificate;
+
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
+
 public class MainActivity extends AppCompatActivity {
     private TextView statusText;
     private volatile ServerSocket serverSocket;
@@ -56,8 +64,7 @@ public class MainActivity extends AppCompatActivity {
                 try (InputStream pickedFile = getContentResolver().openInputStream(fileUri)) {
                     Files.copy(pickedFile, fileToSend, StandardCopyOption.REPLACE_EXISTING);
                 }
-                try (Socket laptopSocket = new Socket()) {
-                    laptopSocket.connect(new InetSocketAddress(laptopIp, 5050), 5_000);
+                try (Socket laptopSocket = connectToLaptop(laptopIp)) {
                     DataOutputStream networkOutput = new DataOutputStream(laptopSocket.getOutputStream());
                     DataInputStream networkInput = new DataInputStream(laptopSocket.getInputStream());
 
@@ -111,6 +118,74 @@ public class MainActivity extends AppCompatActivity {
                 runOnUiThread(() -> view.setEnabled(true));
             }).start();
         });
+
+        findViewById(R.id.scanButton).setOnClickListener(view ->
+                GmsBarcodeScanning.getClient(this).startScan()
+                        .addOnSuccessListener(barcode -> {
+                            String content = barcode.getRawValue();
+                            if (content == null || !content.matches("OPERFILE1\\|[0-9A-F]{64}\\|[0-9A-F]{32}")) {
+                                showStatus("Bukan QR OperFile");
+                                return;
+                            }
+                            String[] parts = content.split("\\|");
+                            getSharedPreferences("pairing", MODE_PRIVATE).edit()
+                                    .putString("laptopFingerprint", parts[1]).apply();
+                            new Thread(() -> confirmPairing(parts[2])).start();
+                        })
+                        .addOnFailureListener(e -> showStatus("Scan gagal: " + e)));
+    }
+
+    private Map<String, String> discoverLaptops() throws IOException {
+        WifiManager wifi = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+        WifiManager.MulticastLock lock = wifi.createMulticastLock("operfile");
+        lock.acquire();
+
+        Map<String, String> laptops = new LinkedHashMap<>();
+        try (DatagramSocket socket = new DatagramSocket(5051)) {
+            socket.setSoTimeout(1000);
+            long stopTime = System.currentTimeMillis() + 6000;
+
+            while (System.currentTimeMillis() < stopTime) {
+                DatagramPacket packet = new DatagramPacket(new byte[512], 512);
+                try {
+                    socket.receive(packet);
+                } catch (SocketTimeoutException noMessageYet) {
+                    continue;
+                }
+                String[] parts = new String(packet.getData(), 0, packet.getLength(),
+                        StandardCharsets.UTF_8).split("\\|");
+                if (parts.length == 3 && parts[0].equals("OPERFILE")) {
+                    laptops.put(packet.getAddress().getHostAddress(), parts[1]);
+                }
+            }
+        } finally {
+            lock.release();
+        }
+        return laptops;
+    }
+
+    private void confirmPairing(String token) {
+        showStatus("Menghubungi laptop...");
+        try {
+            for (String ip : discoverLaptops().keySet()) {
+                try (SSLSocket socket = connectToLaptop(ip)) {
+                    DataOutputStream output = new DataOutputStream(socket.getOutputStream());
+                    DataInputStream input = new DataInputStream(socket.getInputStream());
+                    output.writeUTF("PAIR|" + token);
+                    output.flush();
+                    if (input.readBoolean()) {
+                        showStatus("Pairing berhasil");
+                        runOnUiThread(() -> ipInput.setText(ip));
+                        return;
+                    }
+                } catch (Exception e) {
+                    android.util.Log.w("OperFile", "Bukan laptop yang dipairing: " + ip, e);
+                }
+            }
+            showStatus("Pairing belum terkonfirmasi, coba scan lagi");
+        } catch (IOException e) {
+            showStatus("Pairing gagal: " + e);
+        }
     }
 
     private void findLaptops() {
@@ -260,5 +335,81 @@ public class MainActivity extends AppCompatActivity {
             if (serverSocket != null) serverSocket.close();
         } catch (IOException ignored) {
         }
+    }
+
+    private String fingerprintOf(X509Certificate certificate) throws CertificateException {
+        try {
+            StringBuilder result = new StringBuilder();
+            for (byte b : MessageDigest.getInstance("SHA-256").digest(certificate.getEncoded())) {
+                result.append(String.format("%02X", b));
+            }
+            return result.toString();
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new CertificateException(e);
+        }
+    }
+
+    private SSLSocket connectToLaptop(String laptopIp) throws Exception {
+        SharedPreferences pairing = getSharedPreferences("pairing", MODE_PRIVATE);
+        String savedFingerprint = pairing.getString("laptopFingerprint", null);
+        if (savedFingerprint == null) throw new IOException("Scan QR laptop dulu");
+
+        X509TrustManager pinning = new X509TrustManager() {
+            @Override
+            public void checkServerTrusted(X509Certificate[] chain, String authType) throws CertificateException {
+                if (savedFingerprint != null && !savedFingerprint.equals(fingerprintOf(chain[0]))) {
+                    throw new CertificateException("Sertifikat laptop berbeda");
+                }
+            }
+
+            @Override
+            public void checkClientTrusted(X509Certificate[] chain, String authType) throws CertificateException {
+                throw new CertificateException("Tidak dipakai");
+            }
+
+            @Override
+            public X509Certificate[] getAcceptedIssuers() {
+                return new X509Certificate[0];
+            }
+        };
+
+        SSLContext context = SSLContext.getInstance("TLS");
+        context.init(null, new TrustManager[]{pinning}, null);
+        SSLSocket socket = (SSLSocket) context.getSocketFactory().createSocket();
+        try {
+            socket.connect(new InetSocketAddress(laptopIp, 5050), 5_000);
+            socket.setSoTimeout(10_000);
+            socket.startHandshake();
+
+            if (savedFingerprint == null) {
+                String fingerprint = fingerprintOf(
+                        (X509Certificate) socket.getSession().getPeerCertificates()[0]);
+                if (!confirmFingerprint(fingerprint)) throw new IOException("Laptop tidak dipercaya");
+                pairing.edit().putString("laptopFingerprint", fingerprint).apply();
+            }
+            socket.setSoTimeout(0);
+            return socket;
+        } catch (Exception e) {
+            socket.close();
+            throw e;
+        }
+    }
+
+    private boolean confirmFingerprint(String fingerprint) throws Exception {
+        CompletableFuture<Boolean> answer = new CompletableFuture<>();
+        runOnUiThread(() -> {
+            if (isDestroyed()) {
+                answer.complete(false);
+                return;
+            }
+            new AlertDialog.Builder(this)
+                    .setTitle("Sama dengan di laptop?")
+                    .setMessage(fingerprint)
+                    .setPositiveButton("Sama", (dialog, which) -> answer.complete(true))
+                    .setNegativeButton("Beda", (dialog, which) -> answer.complete(false))
+                    .setCancelable(false)
+                    .show();
+        });
+        return answer.get();
     }
 }

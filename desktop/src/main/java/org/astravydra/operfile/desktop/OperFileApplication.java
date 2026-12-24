@@ -16,15 +16,27 @@ import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+import java.security.SecureRandom;
+import java.util.*;
 import java.util.concurrent.CompletableFuture;
+
+import javax.net.ssl.KeyManagerFactory;
+import javax.net.ssl.SSLContext;
+import java.security.KeyStore;
+import java.security.MessageDigest;
+
+import com.google.zxing.BarcodeFormat;
+import com.google.zxing.common.BitMatrix;
+import com.google.zxing.qrcode.QRCodeWriter;
+import javafx.scene.image.*;
+import javafx.scene.paint.Color;
 
 public class OperFileApplication extends Application {
     private final Label statusLabel = new Label("Menyiapkan...");
     private final TextField phoneIpField = new TextField();
+    private volatile String laptopFingerprint;
+    private volatile String pairingToken;
+    private Alert qrDialog;
 
     @Override
     public void start(Stage stage) {
@@ -56,7 +68,10 @@ public class OperFileApplication extends Application {
             });
         });
 
-        VBox layout = new VBox(10, statusLabel, findButton, phoneIpField, sendButton);
+        Button qrButton = new Button("Tampilkan QR pairing");
+        qrButton.setOnAction(event -> showPairingQr());
+
+        VBox layout = new VBox(10, statusLabel, findButton, phoneIpField, sendButton, qrButton);
         layout.setPadding(new Insets(20));
         stage.setScene(new Scene(layout, 420, 200));
         stage.setTitle("OperFile");
@@ -116,7 +131,7 @@ public class OperFileApplication extends Application {
     }
 
     private void runReceiver() {
-        try (ServerSocket serverSocket = new ServerSocket(5050)) {
+        try (ServerSocket serverSocket = createTlsServerSocket()) {
             Path downloadFolder = Files.createDirectories(
                     Paths.get(System.getProperty("user.home"), "Downloads", "OperFile"));
             startBackground(new Announcer());
@@ -124,9 +139,27 @@ public class OperFileApplication extends Application {
 
             while (true) {
                 try (Socket senderSocket = serverSocket.accept()) {
-                    senderSocket.setSoTimeout(30_000);
-                    DataInputStream networkInput = new DataInputStream(senderSocket.getInputStream());
+                    senderSocket.setSoTimeout(120_000);
+                    DataInputStream networkInput = new DataInputStream(
+                            new BufferedInputStream(senderSocket.getInputStream())
+                    );
                     DataOutputStream networkOutput = new DataOutputStream(senderSocket.getOutputStream());
+
+                    networkInput.mark(70_000);
+                    String firstMessage = networkInput.readUTF();
+                    if (firstMessage.startsWith("PAIR|")) {
+                        boolean isValid = firstMessage.substring(5).equals(pairingToken);
+                        if (isValid) pairingToken = null;
+                        networkOutput.writeBoolean(isValid);
+                        if (isValid) {
+                            Platform.runLater(() -> {
+                                if (qrDialog != null) qrDialog.close();
+                                statusLabel.setText("Pairing berhasil");
+                            });
+                        }
+                        continue;
+                    }
+                    networkInput.reset();
 
                     Protocol.FileInfo fileInfo = Protocol.readFileInfo(networkInput);
                     boolean isAccepted = askUser(fileInfo);
@@ -143,7 +176,7 @@ public class OperFileApplication extends Application {
                     showStatus("Gagal menerima: " + e);
                 }
             }
-        } catch (IOException e) {
+        } catch (Exception e) {
             showStatus("Tidak bisa memulai: " + e);
         }
     }
@@ -175,6 +208,62 @@ public class OperFileApplication extends Application {
             if (networkInput.readBoolean()) showStatus("Terkirim");
         } catch (IOException e) {
             showStatus("Gagal mengirim: " + e);
+        }
+    }
+
+    private ServerSocket createTlsServerSocket() throws Exception {
+        String password = System.getenv("OPERFILE_KEY_PASSWORD");
+        if (password == null) throw new IllegalStateException("OPERFILE_KEY_PASSWORD belum diisi");
+
+        KeyStore keyStore = KeyStore.getInstance("PKCS12");
+        Path keyFile = Paths.get(System.getProperty("user.home"), ".operfile", "laptop.p12");
+        try (InputStream input = Files.newInputStream(keyFile)) {
+            keyStore.load(input, password.toCharArray());
+        }
+
+        StringBuilder fingerprint = new StringBuilder();
+        byte[] certificate = keyStore.getCertificate("operfile").getEncoded();
+        for (byte b : MessageDigest.getInstance("SHA-256").digest(certificate)) {
+            fingerprint.append(String.format("%02X", b));
+        }
+        System.out.println("Sidik jari laptop: " + fingerprint);
+        laptopFingerprint =  fingerprint.toString();
+
+        KeyManagerFactory keys = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+        keys.init(keyStore, password.toCharArray());
+        SSLContext context = SSLContext.getInstance("TLS");
+        context.init(keys.getKeyManagers(), null, null);
+        return context.getServerSocketFactory().createServerSocket(5050);
+    }
+
+    private void showPairingQr() {
+        if (laptopFingerprint == null) {
+            statusLabel.setText("Sertifikat belum siap");
+            return;
+        }
+        try {
+            byte[] randomBytes = new  byte[16];
+            new SecureRandom().nextBytes(randomBytes);
+            pairingToken = HexFormat.of().withUpperCase().formatHex(randomBytes);
+
+            BitMatrix matrix = new QRCodeWriter().encode(
+                    "OPERFILE1|" + laptopFingerprint + "|" + pairingToken, BarcodeFormat.QR_CODE, 320, 320);
+            WritableImage image = new WritableImage(320, 320);
+            for (int x = 0; x < 320; x++) {
+                for (int y = 0; y < 320; y++) {
+                    image.getPixelWriter().setColor(x, y, matrix.get(x, y) ? Color.BLACK : Color.WHITE);
+                }
+            }
+            Alert dialog = new Alert(Alert.AlertType.INFORMATION);
+            dialog.setHeaderText("Scan dari aplikasi HP");
+            dialog.setGraphic(null);
+            dialog.getDialogPane().setContent(new ImageView(image));
+            qrDialog = dialog;
+            dialog.showAndWait();
+            qrDialog = null;
+            pairingToken = null;
+        } catch (Exception e) {
+            statusLabel.setText("Gagal membuat QR: " + e);
         }
     }
 }
