@@ -196,6 +196,7 @@ public class MainActivity extends AppCompatActivity {
         try (ServerSocket server = new ServerSocket(5050)) {
             serverSocket = server;
             showStatus("Menunggu di port 5050");
+            new Thread(new PhoneAnnouncer(server)).start();
 
             while (!server.isClosed()) {
                 try (Socket senderSocket = server.accept()) {

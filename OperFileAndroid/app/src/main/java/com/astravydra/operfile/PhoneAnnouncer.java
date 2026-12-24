@@ -1,33 +1,40 @@
+package com.astravydra.operfile;
+
+import android.os.Build;
+
 import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 
-public class Announcer implements Runnable {
+public class PhoneAnnouncer implements Runnable {
+    private final ServerSocket receiverSocket;
+
+    public PhoneAnnouncer(ServerSocket receiverSocket) {
+        this.receiverSocket = receiverSocket;
+    }
+
     @Override
     public void run() {
+        byte[] bytes = ("OPERFILE_PHONE|" + Build.MODEL + "|5050").getBytes(StandardCharsets.UTF_8);
+
         try (DatagramSocket socket = new DatagramSocket()) {
             socket.setBroadcast(true);
-            String message = "OPERFILE|" + InetAddress.getLocalHost().getHostName() + "|5050";
-            byte[] bytes = message.getBytes(StandardCharsets.UTF_8);
-
-            while (true) {
+            while (!receiverSocket.isClosed()) {
                 for (NetworkInterface network : Collections.list(NetworkInterface.getNetworkInterfaces())) {
                     if (!network.isUp() || network.isLoopback()) continue;
-
                     for (InterfaceAddress address : network.getInterfaceAddresses()) {
-                        InetAddress broadcast = address.getBroadcast();
-                        if (broadcast == null) continue;
+                        if (address.getBroadcast() == null) continue;
                         try {
-                            socket.send(new DatagramPacket(bytes, bytes.length, broadcast, 5051));
+                            socket.send(new DatagramPacket(bytes, bytes.length, address.getBroadcast(), 5051));
                         } catch (Exception ignored) {
-                            // jaringan ini gagal, lanjut ke yang lain
+                            // lanjut ke jaringan lain
                         }
                     }
                 }
                 Thread.sleep(2000);
             }
         } catch (Exception e) {
-            System.out.println("Discovery berhenti: " + e);
+            android.util.Log.w("OperFile", "Pengumuman berhenti", e);
         }
     }
 }

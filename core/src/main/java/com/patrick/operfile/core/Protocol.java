@@ -1,23 +1,25 @@
+package com.patrick.operfile.core;
+
 import java.io.*;
 import java.nio.file.*;
 
 public class Protocol {
-    static final long MAX_FILE_SIZE_IN_BYTES = 4L * 1024 * 1024 * 1024; // 4 GiB
+    public static final long MAX_FILE_SIZE_IN_BYTES = 4L * 1024 * 1024 * 1024; // 4 GiB
 
-    record FileInfo(String fileName, long sizeInBytes) {}
+    public record FileInfo(String fileName, long sizeInBytes) {}
 
-    static void sendFileInfo(Path fileToSend, DataOutputStream networkOutput) throws IOException {
+    public static void sendFileInfo(Path fileToSend, DataOutputStream networkOutput) throws IOException {
         networkOutput.writeUTF(fileToSend.getFileName().toString());
         networkOutput.writeLong(Files.size(fileToSend));
         networkOutput.flush();
     }
 
-    static void sendFileContent(Path fileToSend, DataOutputStream networkOutput) throws IOException {
+    public static void sendFileContent(Path fileToSend, DataOutputStream networkOutput) throws IOException {
         Files.copy(fileToSend, networkOutput);
         networkOutput.flush();
     }
 
-    static FileInfo readFileInfo(DataInputStream networkInput) throws IOException {
+    public static FileInfo readFileInfo(DataInputStream networkInput) throws IOException {
         String incomingFileName = networkInput.readUTF();
         long incomingFileSize = networkInput.readLong();
 
@@ -39,7 +41,7 @@ public class Protocol {
         return new FileInfo(incomingFileName, incomingFileSize);
     }
 
-    static Path receiveFileContent(DataInputStream networkInput, Path downloadFolder,
+    public static Path receiveFileContent(DataInputStream networkInput, Path downloadFolder,
                                    FileInfo fileInfo) throws IOException {
         Path partialFile = Files.createTempFile(downloadFolder, "incoming-", ".part");
         try {
