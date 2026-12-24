@@ -10,6 +10,9 @@ public class Receiver {
 
         try (ServerSocket serverSocket = new ServerSocket(5050)) {
             System.out.println("Waiting on port 5050");
+            Thread announcerThread = new Thread(new Announcer());
+            announcerThread.setDaemon(true);
+            announcerThread.start();
 
             while (true) {
                 try (Socket senderSocket = serverSocket.accept()) {

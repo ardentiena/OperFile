@@ -30,6 +30,11 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 
+import android.content.Context;
+import android.net.wifi.WifiManager;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+
 public class MainActivity extends AppCompatActivity {
     private TextView statusText;
     private volatile ServerSocket serverSocket;
@@ -98,6 +103,67 @@ public class MainActivity extends AppCompatActivity {
 
         ipInput = findViewById(R.id.ipInput);
         findViewById(R.id.pickFileButton).setOnClickListener(view -> filePicker.launch("*/*"));
+        
+        findViewById(R.id.findButton).setOnClickListener(view -> {
+            view.setEnabled(false);
+            new Thread(() -> {
+                findLaptops();
+                runOnUiThread(() -> view.setEnabled(true));
+            }).start();
+        });
+    }
+
+    private void findLaptops() {
+        showStatus("Mencari laptop...");
+        WifiManager wifi = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+        WifiManager.MulticastLock lock = wifi.createMulticastLock("operfile");
+        lock.acquire();
+
+        Map<String, String> laptops = new LinkedHashMap<>();
+        try (DatagramSocket socket = new DatagramSocket(5051)) {
+            socket.setSoTimeout(1000);
+            long stopTime = System.currentTimeMillis() + 6000;
+
+            while (System.currentTimeMillis() < stopTime) {
+                DatagramPacket packet = new DatagramPacket(new byte[512], 512);
+                try {
+                    socket.receive(packet);
+                } catch (SocketTimeoutException noMessageYet) {
+                    continue;
+                }
+                String[] parts = new String(packet.getData(), 0, packet.getLength(),
+                        StandardCharsets.UTF_8).split("\\|");
+                if (parts.length == 3 && parts[0].equals("OPERFILE")) {
+                    laptops.put(packet.getAddress().getHostAddress(), parts[1]);
+                }
+            }
+        } catch (IOException e) {
+            showStatus("Pencarian gagal: " + e);
+            return;
+        } finally {
+            lock.release();
+        }
+        runOnUiThread(() -> showLaptopList(laptops));
+    }
+
+    private void showLaptopList(Map<String, String> laptops) {
+        if (isDestroyed()) return;
+        if (laptops.isEmpty()) {
+            statusText.setText("Laptop tidak ditemukan");
+            return;
+        }
+        List<String> addresses = new ArrayList<>(laptops.keySet());
+        String[] labels = addresses.stream()
+                .map(ip -> laptops.get(ip) + " (" + ip + ")")
+                .toArray(String[]::new);
+
+        new AlertDialog.Builder(this)
+                .setTitle("Pilih laptop")
+                .setItems(labels, (dialog, index) -> {
+                    ipInput.setText(addresses.get(index));
+                    statusText.setText("Dipilih: " + labels[index]);
+                })
+                .show();
     }
 
     private void saveToDownloads(Path receivedFile) throws IOException {

@@ -13,6 +13,7 @@ Simple file transfer between devices over a local network, built with Java.
 - Transfer between devices with discovery built in
 - Desktop app (JavaFX) and Android app
 - Pairing and encryption
+- First-time pairing by scanning a QR code shown on the desktop app
 
 1. Run `Receiver`.
 2. Run `Sender` with the arguments `127.0.0.1 test.txt`.

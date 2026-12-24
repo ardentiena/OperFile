@@ -11,13 +11,16 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="Menyiapkan..." />
-
+    <Button
+        android:id="@+id/findButton"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Cari Laptop" />
     <EditText
         android:id="@+id/ipInput"
         android:layout_width="240dp"
         android:layout_height="wrap_content"
         android:hint="IP laptop" />
-
     <Button
         android:id="@+id/pickFileButton"
         android:layout_width="wrap_content"
