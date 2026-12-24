@@ -8,7 +8,7 @@ public class Receiver {
         Path downloadFolder = Files.createDirectories(Paths.get("received"));
         Scanner keyboard = new Scanner(System.in);
 
-        try (ServerSocket serverSocket = new ServerSocket(5050, 50, InetAddress.getLoopbackAddress())) {
+        try (ServerSocket serverSocket = new ServerSocket(5050)) {
             System.out.println("Waiting on port 5050");
 
             while (true) {

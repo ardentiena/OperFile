@@ -22,10 +22,65 @@ import android.os.Environment;
 import android.provider.MediaStore;
 import java.nio.file.Files;
 
+import android.database.Cursor;
+import android.provider.OpenableColumns;
+import android.widget.EditText;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
+
 public class MainActivity extends AppCompatActivity {
     private TextView statusText;
     private volatile ServerSocket serverSocket;
     private volatile CompletableFuture<Boolean> pendingAnswer;
+    private EditText ipInput;
+
+    private final ActivityResultLauncher<String> filePicker =
+            registerForActivityResult(new ActivityResultContracts.GetContent(), fileUri ->{
+               if(fileUri == null) return;
+               String laptopIp = ipInput.getText().toString().trim();
+               new Thread(() -> sendToLaptop(fileUri, laptopIp)).start();
+            });
+
+    private void sendToLaptop(Uri fileUri, String laptopIp) {
+        try {
+            Path outgoingFolder = Files.createDirectories(getCacheDir().toPath().resolve("outgoing"));
+            Path fileToSend = outgoingFolder.resolve(readDisplayName(fileUri));
+            try {
+                try (InputStream pickedFile = getContentResolver().openInputStream(fileUri)) {
+                    Files.copy(pickedFile, fileToSend, StandardCopyOption.REPLACE_EXISTING);
+                }
+                try (Socket laptopSocket = new Socket()) {
+                    laptopSocket.connect(new InetSocketAddress(laptopIp, 5050), 5_000);
+                    DataOutputStream networkOutput = new DataOutputStream(laptopSocket.getOutputStream());
+                    DataInputStream networkInput = new DataInputStream(laptopSocket.getInputStream());
+
+                    showStatus("Menunggu persetujuan laptop...");
+                    Protocol.sendFileInfo(fileToSend, networkOutput);
+                    if (!networkInput.readBoolean()) {
+                        showStatus("Ditolak laptop");
+                        return;
+                    }
+                    Protocol.sendFileContent(fileToSend, networkOutput);
+                    if (networkInput.readBoolean()) showStatus("Terkirim");
+                }
+            } finally {
+                Files.deleteIfExists(fileToSend);
+            }
+        } catch (Exception e) {
+            showStatus("Gagal mengirim: " + e);
+        }
+    }
+
+    private String readDisplayName(Uri fileUri) throws IOException{
+        try(Cursor cursor = getContentResolver().query(
+                fileUri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)){
+            if(cursor == null || !cursor.moveToFirst()) throw new IOException("Nama file tidak terbaca");
+            return Paths.get(cursor.getString(0)).getFileName().toString();
+        }
+    }
+
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -40,6 +95,9 @@ public class MainActivity extends AppCompatActivity {
 
         statusText = findViewById(R.id.statusText);
         new Thread(this::runReceiver).start();
+
+        ipInput = findViewById(R.id.ipInput);
+        findViewById(R.id.pickFileButton).setOnClickListener(view -> filePicker.launch("*/*"));
     }
 
     private void saveToDownloads(Path receivedFile) throws IOException {
