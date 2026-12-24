@@ -2,7 +2,6 @@ package org.astravydra.operfile.desktop;
 
 import com.patrick.operfile.core.Announcer;
 import com.patrick.operfile.core.Protocol;
-
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
@@ -11,7 +10,6 @@ import javafx.scene.control.*;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
-
 import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
@@ -19,19 +17,23 @@ import java.nio.file.*;
 import java.security.SecureRandom;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
-
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
 import java.security.KeyStore;
 import java.security.MessageDigest;
-
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.common.BitMatrix;
 import com.google.zxing.qrcode.QRCodeWriter;
 import javafx.scene.image.*;
 import javafx.scene.paint.Color;
+import javax.net.ssl.*;
+import java.security.NoSuchAlgorithmException;
+import java.security.cert.Certificate;
+import java.security.cert.CertificateException;
+import java.security.cert.X509Certificate;
 
 public class OperFileApplication extends Application {
+    private final Path phoneFile = Paths.get(System.getProperty("user.home"), ".operfile", "phone.txt");
     private final Label statusLabel = new Label("Menyiapkan...");
     private final TextField phoneIpField = new TextField();
     private volatile String laptopFingerprint;
@@ -140,26 +142,38 @@ public class OperFileApplication extends Application {
             while (true) {
                 try (Socket senderSocket = serverSocket.accept()) {
                     senderSocket.setSoTimeout(120_000);
+                    String senderFingerprint = fingerprintOf(
+                            ((SSLSocket) senderSocket).getSession().getPeerCertificates()[0]);
+
                     DataInputStream networkInput = new DataInputStream(
-                            new BufferedInputStream(senderSocket.getInputStream())
-                    );
+                            new BufferedInputStream(senderSocket.getInputStream()));
                     DataOutputStream networkOutput = new DataOutputStream(senderSocket.getOutputStream());
 
+                    // 1. Pairing dulu
                     networkInput.mark(70_000);
                     String firstMessage = networkInput.readUTF();
                     if (firstMessage.startsWith("PAIR|")) {
                         boolean isValid = firstMessage.substring(5).equals(pairingToken);
-                        if (isValid) pairingToken = null;
+                        if (isValid) {
+                            pairingToken = null;
+                            Files.writeString(phoneFile, senderFingerprint);
+                        }
                         networkOutput.writeBoolean(isValid);
                         if (isValid) {
+                            String phoneIp = senderSocket.getInetAddress().getHostAddress();
                             Platform.runLater(() -> {
                                 if (qrDialog != null) qrDialog.close();
+                                phoneIpField.setText(phoneIp);
                                 statusLabel.setText("Pairing berhasil");
                             });
                         }
                         continue;
                     }
                     networkInput.reset();
+
+                    if (!senderFingerprint.equals(readPhoneFingerprint())) {
+                        throw new IOException("Perangkat belum dipairing");
+                    }
 
                     Protocol.FileInfo fileInfo = Protocol.readFileInfo(networkInput);
                     boolean isAccepted = askUser(fileInfo);
@@ -193,8 +207,12 @@ public class OperFileApplication extends Application {
     }
 
     private void sendFile(String phoneIp, Path fileToSend) {
-        try (Socket phoneSocket = new Socket()) {
+        try (SSLSocket phoneSocket = (SSLSocket) createTlsContext(readPhoneFingerprint())
+                .getSocketFactory().createSocket()) {
             phoneSocket.connect(new InetSocketAddress(phoneIp, 5050), 5_000);
+            phoneSocket.setSoTimeout(10_000);
+            phoneSocket.startHandshake();
+            phoneSocket.setSoTimeout(0);
             DataOutputStream networkOutput = new DataOutputStream(phoneSocket.getOutputStream());
             DataInputStream networkInput = new DataInputStream(phoneSocket.getInputStream());
 
@@ -206,34 +224,64 @@ public class OperFileApplication extends Application {
             }
             Protocol.sendFileContent(fileToSend, networkOutput);
             if (networkInput.readBoolean()) showStatus("Terkirim");
-        } catch (IOException e) {
+        } catch (Exception e) {
             showStatus("Gagal mengirim: " + e);
         }
     }
 
-    private ServerSocket createTlsServerSocket() throws Exception {
+    private static String fingerprintOf(Certificate certificate) throws CertificateException {
+        try {
+            byte[] hash = MessageDigest.getInstance("SHA-256").digest(certificate.getEncoded());
+            return HexFormat.of().withUpperCase().formatHex(hash);
+        } catch (NoSuchAlgorithmException e) {
+            throw new CertificateException(e);
+        }
+    }
+
+    private String readPhoneFingerprint() throws IOException {
+        return Files.exists(phoneFile) ? Files.readString(phoneFile).trim() : null;
+    }
+
+    private SSLContext createTlsContext(String phoneFingerprint) throws Exception {
         String password = System.getenv("OPERFILE_KEY_PASSWORD");
         if (password == null) throw new IllegalStateException("OPERFILE_KEY_PASSWORD belum diisi");
 
         KeyStore keyStore = KeyStore.getInstance("PKCS12");
-        Path keyFile = Paths.get(System.getProperty("user.home"), ".operfile", "laptop.p12");
-        try (InputStream input = Files.newInputStream(keyFile)) {
+        try (InputStream input = Files.newInputStream(phoneFile.resolveSibling("laptop.p12"))) {
             keyStore.load(input, password.toCharArray());
         }
-
-        StringBuilder fingerprint = new StringBuilder();
-        byte[] certificate = keyStore.getCertificate("operfile").getEncoded();
-        for (byte b : MessageDigest.getInstance("SHA-256").digest(certificate)) {
-            fingerprint.append(String.format("%02X", b));
-        }
-        System.out.println("Sidik jari laptop: " + fingerprint);
-        laptopFingerprint =  fingerprint.toString();
+        laptopFingerprint = fingerprintOf(keyStore.getCertificate("operfile"));
 
         KeyManagerFactory keys = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
         keys.init(keyStore, password.toCharArray());
+
+        X509TrustManager trust = new X509TrustManager() {
+            @Override
+            public void checkServerTrusted(X509Certificate[] chain, String type) throws CertificateException {
+                if (phoneFingerprint == null || !phoneFingerprint.equals(fingerprintOf(chain[0]))) {
+                    throw new CertificateException("HP tidak dikenal");
+                }
+            }
+            @Override
+            public void checkClientTrusted(X509Certificate[] chain, String type) {
+                // diperiksa setelah handshake, karena saat pairing HP memang belum dikenal
+            }
+            @Override
+            public X509Certificate[] getAcceptedIssuers() {
+                return new X509Certificate[0];
+            }
+        };
+
         SSLContext context = SSLContext.getInstance("TLS");
-        context.init(keys.getKeyManagers(), null, null);
-        return context.getServerSocketFactory().createServerSocket(5050);
+        context.init(keys.getKeyManagers(), new TrustManager[]{trust}, null);
+        return context;
+    }
+
+    private ServerSocket createTlsServerSocket() throws Exception {
+        SSLServerSocket server = (SSLServerSocket) createTlsContext(null)
+                .getServerSocketFactory().createServerSocket(5050);
+        server.setNeedClientAuth(true);
+        return server;
     }
 
     private void showPairingQr() {

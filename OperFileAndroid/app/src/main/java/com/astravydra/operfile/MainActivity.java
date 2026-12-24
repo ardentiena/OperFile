@@ -43,6 +43,12 @@ import java.security.cert.X509Certificate;
 
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
 
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import java.security.KeyPairGenerator;
+import java.security.KeyStore;
+import java.security.spec.ECGenParameterSpec;
+
 public class MainActivity extends AppCompatActivity {
     private TextView statusText;
     private volatile ServerSocket serverSocket;
@@ -268,7 +274,9 @@ public class MainActivity extends AppCompatActivity {
     private void runReceiver() {
         Path temporaryFolder = getCacheDir().toPath();
 
-        try (ServerSocket server = new ServerSocket(5050)) {
+        try (SSLServerSocket server = (SSLServerSocket) createTlsContext()
+                .getServerSocketFactory().createServerSocket(5050)) {
+            server.setNeedClientAuth(true);
             serverSocket = server;
             showStatus("Menunggu di port 5050");
             new Thread(new PhoneAnnouncer(server)).start();
@@ -299,7 +307,7 @@ public class MainActivity extends AppCompatActivity {
                     if (!server.isClosed()) showStatus("Transfer gagal: " + e);
                 }
             }
-        } catch (IOException e) {
+        } catch (Exception e) {
             showStatus("Tidak bisa membuka port: " + e);
         }
     }
@@ -350,43 +358,11 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private SSLSocket connectToLaptop(String laptopIp) throws Exception {
-        SharedPreferences pairing = getSharedPreferences("pairing", MODE_PRIVATE);
-        String savedFingerprint = pairing.getString("laptopFingerprint", null);
-        if (savedFingerprint == null) throw new IOException("Scan QR laptop dulu");
-
-        X509TrustManager pinning = new X509TrustManager() {
-            @Override
-            public void checkServerTrusted(X509Certificate[] chain, String authType) throws CertificateException {
-                if (savedFingerprint != null && !savedFingerprint.equals(fingerprintOf(chain[0]))) {
-                    throw new CertificateException("Sertifikat laptop berbeda");
-                }
-            }
-
-            @Override
-            public void checkClientTrusted(X509Certificate[] chain, String authType) throws CertificateException {
-                throw new CertificateException("Tidak dipakai");
-            }
-
-            @Override
-            public X509Certificate[] getAcceptedIssuers() {
-                return new X509Certificate[0];
-            }
-        };
-
-        SSLContext context = SSLContext.getInstance("TLS");
-        context.init(null, new TrustManager[]{pinning}, null);
-        SSLSocket socket = (SSLSocket) context.getSocketFactory().createSocket();
+        SSLSocket socket = (SSLSocket) createTlsContext().getSocketFactory().createSocket();
         try {
             socket.connect(new InetSocketAddress(laptopIp, 5050), 5_000);
             socket.setSoTimeout(10_000);
             socket.startHandshake();
-
-            if (savedFingerprint == null) {
-                String fingerprint = fingerprintOf(
-                        (X509Certificate) socket.getSession().getPeerCertificates()[0]);
-                if (!confirmFingerprint(fingerprint)) throw new IOException("Laptop tidak dipercaya");
-                pairing.edit().putString("laptopFingerprint", fingerprint).apply();
-            }
             socket.setSoTimeout(0);
             return socket;
         } catch (Exception e) {
@@ -411,5 +387,50 @@ public class MainActivity extends AppCompatActivity {
                     .show();
         });
         return answer.get();
+    }
+
+    private SSLContext createTlsContext() throws Exception {
+        KeyStore keyStore = KeyStore.getInstance("AndroidKeyStore");
+        keyStore.load(null);
+        synchronized (MainActivity.class) {
+            if (!keyStore.containsAlias("operfile_phone")) {
+                KeyPairGenerator generator = KeyPairGenerator.getInstance(
+                        KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore");
+                generator.initialize(new KeyGenParameterSpec.Builder("operfile_phone", KeyProperties.PURPOSE_SIGN)
+                        .setAlgorithmParameterSpec(new ECGenParameterSpec("secp256r1"))
+                        .setDigests(KeyProperties.DIGEST_NONE, KeyProperties.DIGEST_SHA256,
+                                KeyProperties.DIGEST_SHA384, KeyProperties.DIGEST_SHA512)
+                        .build());
+                generator.generateKeyPair();
+            }
+        }
+        KeyManagerFactory keys = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+        keys.init(keyStore, null);
+
+        X509TrustManager onlyPairedLaptop = new X509TrustManager() {
+            private void verify(X509Certificate[] chain) throws CertificateException {
+                String saved = getSharedPreferences("pairing", MODE_PRIVATE)
+                        .getString("laptopFingerprint", null);
+                if (saved == null || !saved.equals(fingerprintOf(chain[0]))) {
+                    throw new CertificateException("Laptop belum dipairing");
+                }
+            }
+            @Override
+            public void checkServerTrusted(X509Certificate[] chain, String type) throws CertificateException {
+                verify(chain);
+            }
+            @Override
+            public void checkClientTrusted(X509Certificate[] chain, String type) throws CertificateException {
+                verify(chain);
+            }
+            @Override
+            public X509Certificate[] getAcceptedIssuers() {
+                return new X509Certificate[0];
+            }
+        };
+
+        SSLContext context = SSLContext.getInstance("TLS");
+        context.init(keys.getKeyManagers(), new TrustManager[]{onlyPairedLaptop}, null);
+        return context;
     }
 }
