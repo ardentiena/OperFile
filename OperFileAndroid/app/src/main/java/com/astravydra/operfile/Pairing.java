@@ -24,12 +24,13 @@ public class Pairing {
     }
 
     /** Menyimpan sidik jari dari QR, lalu mengembalikan token. Null kalau QR salah. */
-    public String saveFromQr(String content) {
-        if (content == null || !content.matches("OPERFILE1\\|[0-9A-F]{64}\\|[0-9A-F]{32}")) return null;
+    public String[] saveFromQr(String content) {
+        if (content == null
+                || !content.matches("OPERFILE1\\|[0-9A-F]{64}\\|[0-9A-F]{32}\\|[0-9.,]+")) return null;
         String[] parts = content.split("\\|");
         context.getSharedPreferences("pairing", Context.MODE_PRIVATE).edit()
                 .putString("laptopFingerprint", parts[1]).apply();
-        return parts[2];
+        return parts;
     }
 
     /** Mengirim token ke laptop. Mengembalikan IP yang menerimanya, atau null. */

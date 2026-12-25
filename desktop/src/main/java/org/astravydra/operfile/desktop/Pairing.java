@@ -2,12 +2,19 @@ package org.astravydra.operfile.desktop;
 
 import javax.net.ssl.*;
 import java.io.*;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.NetworkInterface;
+import java.net.SocketException;
 import java.nio.file.*;
 import java.security.*;
 import java.security.cert.Certificate;
 import java.security.cert.CertificateException;
 import java.security.cert.X509Certificate;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HexFormat;
+import java.util.List;
 
 public class Pairing {
     private final Path folder = Paths.get(System.getProperty("user.home"), ".operfile");
@@ -20,7 +27,20 @@ public class Pairing {
         byte[] randomBytes = new byte[16];
         new SecureRandom().nextBytes(randomBytes);
         token = HexFormat.of().withUpperCase().formatHex(randomBytes);
-        return "OPERFILE1|" + fingerprint + "|" + token;
+        return "OPERFILE1|" + fingerprint + "|" + token + "|" + localAddresses();
+    }
+
+    private String localAddresses() throws SocketException {
+        List<String> addresses = new ArrayList<>();
+        for (NetworkInterface network : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+            if (!network.isUp() || network.isLoopback()) continue;
+            for (InetAddress address : Collections.list(network.getInetAddresses())) {
+                if (address instanceof Inet4Address && address.isSiteLocalAddress()) {
+                    addresses.add(address.getHostAddress());
+                }
+            }
+        }
+        return String.join(",", addresses);
     }
 
     public synchronized void cancelToken() {
