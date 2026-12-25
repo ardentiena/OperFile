@@ -16,17 +16,17 @@ public class FileReceiver implements Runnable {
 
     private final Pairing pairing;
     private final Listener listener;
+    private final SaveLocation saveLocation;
 
-    public FileReceiver(Pairing pairing, Listener listener) {
+    public FileReceiver(Pairing pairing, SaveLocation saveLocation, Listener listener) {
         this.pairing = pairing;
+        this.saveLocation = saveLocation;
         this.listener = listener;
     }
 
     @Override
     public void run() {
         try (SSLServerSocket server = pairing.createServerSocket(5050)) {
-            Path downloadFolder = Files.createDirectories(
-                    Paths.get(System.getProperty("user.home"), "Downloads", "OperFile"));
             Thread announcer = new Thread(new Announcer());
             announcer.setDaemon(true);
             announcer.start();
@@ -34,7 +34,7 @@ public class FileReceiver implements Runnable {
 
             while (true) {
                 try (SSLSocket sender = (SSLSocket) server.accept()) {
-                    handle(sender, downloadFolder);
+                    handle(sender);
                 } catch (Exception e) {
                     listener.onStatus("Gagal menerima: " + e);
                 }
@@ -45,7 +45,7 @@ public class FileReceiver implements Runnable {
         }
     }
 
-    private void handle(SSLSocket sender, Path downloadFolder) throws Exception {
+    private void handle(SSLSocket sender) throws Exception {
         sender.setSoTimeout(120_000);
         String fingerprint = Pairing.fingerprintOf(sender.getSession().getPeerCertificates()[0]);
         DataInputStream input = new DataInputStream(new BufferedInputStream(sender.getInputStream()));
@@ -67,6 +67,7 @@ public class FileReceiver implements Runnable {
 
         Protocol.FileInfo fileInfo = Protocol.readFileInfo(input);
         boolean isAccepted = listener.confirmFile(fileInfo);
+        Path downloadFolder = isAccepted ? saveLocation.folderFor(fileInfo.fileName()) : null;
         output.writeBoolean(isAccepted);
         if (!isAccepted) {
             listener.onStatus("Ditolak");

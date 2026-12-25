@@ -21,12 +21,14 @@ import java.io.File;
 import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
+import javafx.stage.DirectoryChooser;
 
 public class OperFileApplication extends Application implements FileReceiver.Listener {
     private final Label statusLabel = new Label("Menyiapkan...");
     private final TextField phoneIpField = new TextField();
     private final Pairing pairing = new Pairing();
     private final FileSender sender = new FileSender(pairing, this::onStatus);
+    private final SaveLocation saveLocation = new SaveLocation();
     private Alert qrDialog;
 
     @Override
@@ -42,13 +44,26 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
         Button qrButton = new Button("Tampilkan QR Pairing");
         qrButton.setOnAction(event -> showPairingQr());
 
-        VBox layout = new VBox(10, statusLabel, findButton, phoneIpField, sendButton, qrButton);
+        Label folderLabel = new Label("Simpan ke: " + saveLocation.root());
+        folderLabel.setWrapText(true);
+
+        Button folderButton = new Button("Ganti Folder");
+        folderButton.setOnAction(event -> {
+            File chosenFolder = new DirectoryChooser().showDialog(stage);
+            if (chosenFolder != null) {
+                saveLocation.change(chosenFolder.toPath());
+                folderLabel.setText("Simpan ke: " + chosenFolder);
+            }
+        });
+
+        VBox layout = new VBox(10, statusLabel, findButton, phoneIpField, sendButton, qrButton,
+                folderLabel, folderButton);
         layout.setPadding(new Insets(20));
-        stage.setScene(new Scene(layout, 420, 240));
+        stage.setScene(new Scene(layout, 420, 340));
         stage.setTitle("OperFile");
         stage.show();
 
-        startBackground(new FileReceiver(pairing, this));
+        startBackground(new FileReceiver(pairing, saveLocation, this));
     }
 
     @Override
