@@ -49,6 +49,10 @@ import java.security.KeyPairGenerator;
 import java.security.KeyStore;
 import java.security.spec.ECGenParameterSpec;
 
+import android.Manifest;
+import android.content.pm.PackageManager;
+import android.os.Build;
+
 public class MainActivity extends AppCompatActivity {
     private TextView statusText;
     private volatile ServerSocket serverSocket;
@@ -112,6 +116,11 @@ public class MainActivity extends AppCompatActivity {
         });
 
         statusText = findViewById(R.id.statusText);
+        if (Build.VERSION.SDK_INT >= 37
+                && checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK)
+                != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.ACCESS_LOCAL_NETWORK}, 1);
+        }
         new Thread(this::runReceiver).start();
 
         ipInput = findViewById(R.id.ipInput);

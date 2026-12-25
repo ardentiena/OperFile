@@ -1,0 +1,79 @@
+package org.astravydra.operfile.desktop;
+
+import com.patrick.operfile.core.Announcer;
+import com.patrick.operfile.core.Protocol;
+
+import javax.net.ssl.*;
+import java.io.*;
+import java.nio.file.*;
+
+public class FileReceiver implements Runnable {
+    public interface Listener {
+        void onStatus(String message);
+        boolean confirmFile(Protocol.FileInfo fileInfo) throws Exception;
+        void onPaired(String phoneIp);
+    }
+
+    private final Pairing pairing;
+    private final Listener listener;
+
+    public FileReceiver(Pairing pairing, Listener listener) {
+        this.pairing = pairing;
+        this.listener = listener;
+    }
+
+    @Override
+    public void run() {
+        try (SSLServerSocket server = pairing.createServerSocket(5050)) {
+            Path downloadFolder = Files.createDirectories(
+                    Paths.get(System.getProperty("user.home"), "Downloads", "OperFile"));
+            Thread announcer = new Thread(new Announcer());
+            announcer.setDaemon(true);
+            announcer.start();
+            listener.onStatus("Siap menerima file");
+
+            while (true) {
+                try (SSLSocket sender = (SSLSocket) server.accept()) {
+                    handle(sender, downloadFolder);
+                } catch (Exception e) {
+                    listener.onStatus("Gagal menerima: " + e);
+                }
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+            listener.onStatus("Tidak bisa memulai: " + e);
+        }
+    }
+
+    private void handle(SSLSocket sender, Path downloadFolder) throws Exception {
+        sender.setSoTimeout(120_000);
+        String fingerprint = Pairing.fingerprintOf(sender.getSession().getPeerCertificates()[0]);
+        DataInputStream input = new DataInputStream(new BufferedInputStream(sender.getInputStream()));
+        DataOutputStream output = new DataOutputStream(sender.getOutputStream());
+
+        input.mark(70_000);
+        String firstMessage = input.readUTF();
+        System.out.println("Pesan masuk dari " + sender.getInetAddress().getHostAddress()
+                + ": " + (firstMessage.startsWith("PAIR|") ? "PAIR" : "bukan PAIR"));
+        if (firstMessage.startsWith("PAIR|")) {
+            boolean isValid = pairing.confirm(firstMessage.substring(5), fingerprint);
+            output.writeBoolean(isValid);
+            if (isValid) listener.onPaired(sender.getInetAddress().getHostAddress());
+            return;
+        }
+        input.reset();
+
+        if (!pairing.isPaired(fingerprint)) throw new IOException("Perangkat belum dipairing");
+
+        Protocol.FileInfo fileInfo = Protocol.readFileInfo(input);
+        boolean isAccepted = listener.confirmFile(fileInfo);
+        output.writeBoolean(isAccepted);
+        if (!isAccepted) {
+            listener.onStatus("Ditolak");
+            return;
+        }
+        Path savedFile = Protocol.receiveFileContent(input, downloadFolder, fileInfo);
+        output.writeBoolean(true);
+        listener.onStatus("Tersimpan: " + savedFile);
+    }
+}
