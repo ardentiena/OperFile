@@ -41,6 +41,23 @@ public class Protocol {
         return new FileInfo(incomingFileName, incomingFileSize);
     }
 
+    private static Path moveWithoutOverwriting(Path source, Path folder, String fileName)
+            throws IOException {
+        int dot = fileName.lastIndexOf('.');
+        String baseName = dot > 0 ? fileName.substring(0, dot) : fileName;
+        String extension = dot > 0 ? fileName.substring(dot) : "";
+
+        Path target = folder.resolve(fileName);
+        for (int number = 1; number <= 1000; number++) {
+            try {
+                return Files.move(source, target);
+            } catch (FileAlreadyExistsException alreadyExists) {
+                target = folder.resolve(baseName + " (" + number + ")" + extension);
+            }
+        }
+        throw new IOException("Terlalu banyak file bernama " + fileName);
+    }
+
     public static Path receiveFileContent(DataInputStream networkInput, Path downloadFolder,
                                    FileInfo fileInfo) throws IOException {
         Path partialFile = Files.createTempFile(downloadFolder, "incoming-", ".part");
@@ -58,7 +75,7 @@ public class Protocol {
                     bytesRemaining -= bytesRead;
                 }
             }
-            return Files.move(partialFile, downloadFolder.resolve(fileInfo.fileName()));
+            return moveWithoutOverwriting(partialFile, downloadFolder, fileInfo.fileName);
         } finally {
             Files.deleteIfExists(partialFile);
         }
