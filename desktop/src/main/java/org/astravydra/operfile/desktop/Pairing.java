@@ -11,14 +11,11 @@ import java.security.*;
 import java.security.cert.Certificate;
 import java.security.cert.CertificateException;
 import java.security.cert.X509Certificate;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HexFormat;
-import java.util.List;
+import java.util.*;
 
 public class Pairing {
     private final Path folder = Paths.get(System.getProperty("user.home"), ".operfile");
-    private final Path phoneFile = folder.resolve("phone.txt");
+    private final DeviceStore store = new DeviceStore(folder.resolve("devices.properties"));
     private String token;
 
     public synchronized String newQrContent() throws Exception {
@@ -27,6 +24,7 @@ public class Pairing {
         byte[] randomBytes = new byte[16];
         new SecureRandom().nextBytes(randomBytes);
         token = HexFormat.of().withUpperCase().formatHex(randomBytes);
+        System.out.println("Alamat di QR: [" + localAddresses() + "]");
         return "OPERFILE1|" + fingerprint + "|" + token + "|" + localAddresses();
     }
 
@@ -47,15 +45,22 @@ public class Pairing {
         token = null;
     }
 
-    public synchronized boolean confirm(String receivedToken, String phoneFingerprint) throws IOException {
+    public synchronized boolean confirm(String receivedToken, DeviceStore.Device device) throws IOException {
         if (token == null || !token.equals(receivedToken)) return false;
-        Files.writeString(phoneFile, phoneFingerprint);
+        store.save(device);
         token = null;
         return true;
     }
 
     public boolean isPaired(String fingerprint) throws IOException {
-        return fingerprint.equals(readPhoneFingerprint());
+        return store.find(fingerprint).isPresent();
+    }
+
+    public void updateAddress(String fingerprint, String address) throws IOException {
+        Optional<DeviceStore.Device> saved = store.find(fingerprint);
+        if (saved.isPresent()) {
+            store.save(new DeviceStore.Device(fingerprint, saved.get().name(), address));
+        }
     }
 
     public SSLServerSocket createServerSocket(int port) throws Exception {
@@ -78,10 +83,6 @@ public class Pairing {
         }
     }
 
-    private String readPhoneFingerprint() throws IOException {
-        return Files.exists(phoneFile) ? Files.readString(phoneFile).trim() : null;
-    }
-
     private String password() {
         String password = System.getenv("OPERFILE_KEY_PASSWORD");
         if (password == null) throw new IllegalStateException("OPERFILE_KEY_PASSWORD belum diisi");
@@ -100,13 +101,14 @@ public class Pairing {
         String password = password();
         KeyManagerFactory keys = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
         keys.init(loadKeyStore(password), password.toCharArray());
-        String phoneFingerprint = readPhoneFingerprint();
 
         X509TrustManager trust = new X509TrustManager() {
             @Override
             public void checkServerTrusted(X509Certificate[] chain, String type) throws CertificateException {
-                if (phoneFingerprint == null || !phoneFingerprint.equals(fingerprintOf(chain[0]))) {
-                    throw new CertificateException("HP tidak dikenal");
+                try {
+                    if (!isPaired(fingerprintOf(chain[0]))) throw new CertificateException("HP tidak dikenal");
+                } catch (IOException e) {
+                    throw new CertificateException(e);
                 }
             }
             @Override

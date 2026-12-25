@@ -25,6 +25,11 @@ public class Pairing {
 
     /** Menyimpan sidik jari dari QR, lalu mengembalikan token. Null kalau QR salah. */
     public String[] saveFromQr(String content) {
+        if (content != null) {
+            String[] check = content.split("\\|");
+            android.util.Log.d("OperFile", "Jumlah bagian: " + check.length
+                    + (check.length == 4 ? ", alamat: " + check[3] : ""));
+        }
         if (content == null
                 || !content.matches("OPERFILE1\\|[0-9A-F]{64}\\|[0-9A-F]{32}\\|[0-9.,]+")) return null;
         String[] parts = content.split("\\|");
@@ -39,7 +44,7 @@ public class Pairing {
             try (SSLSocket socket = connect(ip)) {
                 DataOutputStream output = new DataOutputStream(socket.getOutputStream());
                 DataInputStream input = new DataInputStream(socket.getInputStream());
-                output.writeUTF("PAIR|" + token);
+                output.writeUTF("PAIR|" + token + "|" + android.os.Build.MODEL);
                 output.flush();
                 if (input.readBoolean()) return ip;
             } catch (Exception e) {

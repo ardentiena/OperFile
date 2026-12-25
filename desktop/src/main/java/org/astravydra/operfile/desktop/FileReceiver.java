@@ -56,14 +56,19 @@ public class FileReceiver implements Runnable {
         System.out.println("Pesan masuk dari " + sender.getInetAddress().getHostAddress()
                 + ": " + (firstMessage.startsWith("PAIR|") ? "PAIR" : "bukan PAIR"));
         if (firstMessage.startsWith("PAIR|")) {
-            boolean isValid = pairing.confirm(firstMessage.substring(5), fingerprint);
+            String[] parts = firstMessage.split("\\|", 3);
+            String phoneIp = sender.getInetAddress().getHostAddress();
+            String phoneName = parts.length == 3 ? parts[2] : "HP";
+            boolean isValid = pairing.confirm(parts[1],
+                    new DeviceStore.Device(fingerprint, phoneName, phoneIp));
             output.writeBoolean(isValid);
-            if (isValid) listener.onPaired(sender.getInetAddress().getHostAddress());
+            if (isValid) listener.onPaired(phoneIp);
             return;
         }
         input.reset();
 
         if (!pairing.isPaired(fingerprint)) throw new IOException("Perangkat belum dipairing");
+        pairing.updateAddress(fingerprint, sender.getInetAddress().getHostAddress());
 
         Protocol.FileInfo fileInfo = Protocol.readFileInfo(input);
         boolean isAccepted = listener.confirmFile(fileInfo);
