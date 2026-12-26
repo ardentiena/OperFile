@@ -64,14 +64,14 @@ public class Pairing {
     }
 
     public SSLServerSocket createServerSocket(int port) throws Exception {
-        SSLServerSocket server = (SSLServerSocket) createContext()
+        SSLServerSocket server = (SSLServerSocket) createContext(null)
                 .getServerSocketFactory().createServerSocket(port);
         server.setNeedClientAuth(true);
         return server;
     }
 
-    public SSLSocket createSocket() throws Exception {
-        return (SSLSocket) createContext().getSocketFactory().createSocket();
+    public SSLSocket createSocket(String fingerprint) throws Exception {
+        return (SSLSocket) createContext(fingerprint).getSocketFactory().createSocket();
     }
 
     public static String fingerprintOf(Certificate certificate) throws CertificateException {
@@ -97,7 +97,7 @@ public class Pairing {
         return keyStore;
     }
 
-    private SSLContext createContext() throws Exception {
+    private SSLContext createContext(String expected) throws Exception {
         String password = password();
         KeyManagerFactory keys = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
         keys.init(loadKeyStore(password), password.toCharArray());
@@ -105,8 +105,11 @@ public class Pairing {
         X509TrustManager trust = new X509TrustManager() {
             @Override
             public void checkServerTrusted(X509Certificate[] chain, String type) throws CertificateException {
+                String actual = fingerprintOf(chain[0]);
                 try {
-                    if (!isPaired(fingerprintOf(chain[0]))) throw new CertificateException("HP tidak dikenal");
+                    if (!actual.equals(expected) || !isPaired(actual)) {
+                        throw new CertificateException("Bukan perangkat yang dipilih");
+                    }
                 } catch (IOException e) {
                     throw new CertificateException(e);
                 }

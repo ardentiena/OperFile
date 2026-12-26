@@ -36,9 +36,6 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
     public void start(Stage stage) {
         phoneIpField.setPromptText("IP HP");
 
-        Button findButton = new Button("Cari HP");
-        findButton.setOnAction(event -> findPhones(findButton));
-
         Button sendButton = new Button("Pilih & Kirim File");
         sendButton.setOnAction(event -> chooseAndSend(stage));
 
@@ -76,18 +73,11 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
         removeButton.setOnAction(event -> removeSelectedDevice());
         refreshDevices();
 
-        VBox layout = new VBox(
-                10,
-                statusLabel,
-                deviceList,
-                removeButton,
-                findButton,
-                phoneIpField,
-                sendButton,
-                qrButton,
-                folderLabel,
-                folderButton
-        );
+        phoneIpField.setPromptText("IP manual (opsional)");
+        TitledPane advanced = new TitledPane("Lanjutan", phoneIpField);
+        advanced.setExpanded(false);
+        VBox layout = new VBox(10, statusLabel, deviceList, sendButton, removeButton, qrButton,
+                folderLabel, folderButton, advanced);
         layout.setPadding(new Insets(20));
         stage.setScene(new Scene(layout, 420, 340));
         stage.setTitle("OperFile");
@@ -157,44 +147,16 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
     }
 
     private void chooseAndSend(Stage stage) {
-        String phoneIp = phoneIpField.getText().trim();
-        if (phoneIp.isEmpty()) {
-            statusLabel.setText("Isi IP HP dulu");
+        DeviceStore.Device device = deviceList.getSelectionModel().getSelectedItem();
+        if (device == null) {
+            statusLabel.setText("Pilih perangkat dulu");
             return;
         }
+        String manualIp = phoneIpField.getText().trim();
         File chosenFile = new FileChooser().showOpenDialog(stage);
         if (chosenFile != null) {
-            startBackground(() -> sender.send(phoneIp, chosenFile.toPath()));
+            startBackground(() -> sender.send(device, manualIp, chosenFile.toPath()));
         }
-    }
-
-    private void findPhones(Button findButton) {
-        findButton.setDisable(true);
-        statusLabel.setText("Mencari HP...");
-        startBackground(() -> {
-            try {
-                Map<String, String> phones = PhoneFinder.find();
-                Platform.runLater(() -> choosePhone(phones));
-            } catch (IOException e) {
-                onStatus("Pencarian gagal: " + e);
-            } finally {
-                Platform.runLater(() -> findButton.setDisable(false));
-            }
-        });
-    }
-
-    private void choosePhone(Map<String, String> phones) {
-        if (phones.isEmpty()) {
-            statusLabel.setText("HP tidak ditemukan");
-            return;
-        }
-        List<String> labels = new ArrayList<>(phones.keySet());
-        ChoiceDialog<String> dialog = new ChoiceDialog<>(labels.get(0), labels);
-        dialog.setHeaderText("Pilih HP");
-        dialog.showAndWait().ifPresent(label -> {
-            phoneIpField.setText(phones.get(label));
-            statusLabel.setText("Dipilih: " + label);
-        });
     }
 
     private void showPairingQr() {

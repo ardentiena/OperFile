@@ -17,25 +17,55 @@ public class FileSender {
         this.status = status;
     }
 
-    public void send(String phoneIp, Path file) {
-        try (SSLSocket socket = pairing.createSocket()) {
-            socket.connect(new InetSocketAddress(phoneIp, 5050), 5_000);
-            socket.setSoTimeout(10_000);
-            socket.startHandshake();
-            socket.setSoTimeout(0);
+    public void send(DeviceStore.Device device, String manualIp, Path file) {
+        status.accept("Menghubungi " + device.name() + "...");
+        try (SSLSocket socket = connect(device, manualIp)) {
             DataOutputStream output = new DataOutputStream(socket.getOutputStream());
             DataInputStream input = new DataInputStream(socket.getInputStream());
 
-            status.accept("Menunggu persetujuan HP...");
+            status.accept("Menunggu persetujuan " + device.name() + "...");
             Protocol.sendFileInfo(file, output);
             if (!input.readBoolean()) {
-                status.accept("Ditolak HP");
+                status.accept("Ditolak " + device.name());
                 return;
             }
             Protocol.sendFileContent(file, output);
             if (input.readBoolean()) status.accept("Terkirim");
         } catch (Exception e) {
-            status.accept("Gagal mengirim: " + e);
+            status.accept("Gagal mengirim: " + e.getMessage());
+        }
+    }
+
+    private SSLSocket connect(DeviceStore.Device device, String manualIp) throws IOException {
+        SSLSocket socket = tryConnect(device, manualIp.isEmpty() ? device.lastAddress() : manualIp);
+        if (socket != null) return socket;
+
+        status.accept("Mencari " + device.name() + "...");
+        for (String ip : PhoneFinder.find().values()) {
+            socket = tryConnect(device, ip);
+            if (socket != null) return socket;
+        }
+        throw new IOException("Tidak bisa menjangkau " + device.name()
+                + ". Buka aplikasi di HP, atau pairing ulang.");
+    }
+
+    private SSLSocket tryConnect(DeviceStore.Device device, String ip) {
+        SSLSocket socket = null;
+        try {
+            socket = pairing.createSocket(device.fingerprint());
+            socket.connect(new InetSocketAddress(ip, 5050), 5_000);
+            socket.setSoTimeout(10_000);
+            socket.startHandshake();
+            socket.setSoTimeout(0);
+            pairing.updateAddress(device.fingerprint(), ip);
+            return socket;
+        } catch (Exception e) {
+            System.out.println("Gagal menyambung ke " + ip + ": " + e.getMessage());
+            try {
+                if (socket != null) socket.close();
+            } catch (IOException ignored) {
+            }
+            return null;
         }
     }
 }
