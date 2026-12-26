@@ -36,7 +36,7 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
     public void start(Stage stage) {
         phoneIpField.setPromptText("IP HP");
 
-        Button sendButton = new Button("Pilih & Kirim File");
+        Button sendButton = new Button("Kirim File");
         sendButton.setOnAction(event -> chooseAndSend(stage));
 
         Button qrButton = new Button("Tampilkan QR Pairing");
@@ -172,16 +172,34 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
     }
 
     private void chooseAndSend(Stage stage) {
-        DeviceStore.Device device = deviceList.getSelectionModel().getSelectedItem();
-        if (device == null) {
-            statusLabel.setText("Pilih perangkat dulu");
+        Map<String, DeviceStore.Device> choices = new LinkedHashMap<>();
+        try {
+            for (DeviceStore.Device device : pairing.devices()) {
+                String label = device.name();
+                if (choices.containsKey(label)) {
+                    label += " [" + device.fingerprint().substring(0, 6) + "]";
+                }
+                choices.put(label, device);
+            }
+        } catch (IOException e) {
+            statusLabel.setText("Gagal membaca daftar: " + e);
             return;
         }
-        String manualIp = phoneIpField.getText().trim();
-        File chosenFile = new FileChooser().showOpenDialog(stage);
-        if (chosenFile != null) {
-            startBackground(() -> sender.send(device, manualIp, chosenFile.toPath()));
+        if (choices.isEmpty()) {
+            statusLabel.setText("Belum ada perangkat. Pairing dulu.");
+            return;
         }
+
+        String firstLabel = choices.keySet().iterator().next();
+        ChoiceDialog<String> dialog = new ChoiceDialog<>(firstLabel, choices.keySet());
+        dialog.setHeaderText("Kirim ke");
+        dialog.showAndWait().ifPresent(label -> {
+            File chosenFile = new FileChooser().showOpenDialog(stage);
+            if (chosenFile == null) return;
+            DeviceStore.Device device = choices.get(label);
+            String manualIp = phoneIpField.getText().trim();
+            startBackground(() -> sender.send(device, manualIp, chosenFile.toPath()));
+        });
     }
 
     private void showPairingQr() {
