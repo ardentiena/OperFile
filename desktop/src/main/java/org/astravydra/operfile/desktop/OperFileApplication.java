@@ -27,6 +27,8 @@ import java.util.concurrent.CompletableFuture;
 import javafx.stage.DirectoryChooser;
 import javafx.util.Duration;
 
+import javax.net.ssl.SSLSocket;
+
 public class OperFileApplication extends Application implements FileReceiver.Listener {
     private final Label statusLabel = new Label("Menyiapkan...");
     private final TextField phoneIpField = new TextField();
@@ -37,6 +39,9 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
     private final FileSender sender = new FileSender(pairing, this::onStatus, this::onProgress);
     private Alert qrDialog;
     private Timeline progressAnimation;
+    private FileReceiver fileReceiver;
+    private volatile SSLSocket activeSocket;
+    private volatile boolean isCancelled;
 
     @Override
     public void start(Stage stage) {
@@ -88,14 +93,22 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
         progressBar.setVisible(false);
         progressBar.setMaxWidth(Double.MAX_VALUE);
 
-        VBox layout = new VBox(10, statusLabel, progressBar, deviceList, sendButton, renameButton, removeButton,
+        Button cancelButton = new Button("Batal");
+        cancelButton.visibleProperty().bind(progressBar.visibleProperty());
+        cancelButton.setOnAction(event -> startBackground(() -> {
+            sender.cancel();
+            if (fileReceiver != null) fileReceiver.cancle();
+        }));
+
+        VBox layout = new VBox(10, statusLabel, progressBar, cancelButton, deviceList, sendButton, renameButton, removeButton,
                 qrButton, folderLabel, folderButton, advanced);
         layout.setPadding(new Insets(20));
         stage.setScene(new Scene(layout, 420, 590));
         stage.setTitle("OperFile");
         stage.show();
 
-        startBackground(new FileReceiver(pairing, saveLocation, this));
+        fileReceiver = new FileReceiver(pairing, saveLocation, this);
+        startBackground(fileReceiver);
     }
 
     private void renameSelectedDevice() {

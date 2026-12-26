@@ -9,6 +9,17 @@ import java.net.InetAddress;
 import java.nio.file.*;
 
 public class FileReceiver implements Runnable {
+
+    public void cancle() {
+        SSLSocket socket = activeSocket;
+        if (socket == null) return;
+        isCancelled = true;
+        try {
+            socket.close();
+        } catch (IOException ignored) {
+        }
+    }
+
     public interface Listener {
         void onStatus(String message);
         boolean confirmFile(Protocol.FileInfo fileInfo) throws Exception;
@@ -19,6 +30,8 @@ public class FileReceiver implements Runnable {
     private final Pairing pairing;
     private final Listener listener;
     private final SaveLocation saveLocation;
+    private volatile SSLSocket activeSocket;
+    private volatile boolean isCancelled;
 
     public FileReceiver(Pairing pairing, SaveLocation saveLocation, Listener listener) {
         this.pairing = pairing;
@@ -36,9 +49,13 @@ public class FileReceiver implements Runnable {
 
             while (true) {
                 try (SSLSocket sender = (SSLSocket) server.accept()) {
+                    isCancelled = false;
+                    activeSocket = sender;
                     handle(sender);
                 } catch (Exception e) {
-                    listener.onStatus("Gagal menerima: " + e);
+                    listener.onStatus(isCancelled ? "Dibatalkan" : "Gagal menerima: " + e);
+                } finally {
+                    activeSocket = null;
                 }
             }
         } catch (Exception e) {

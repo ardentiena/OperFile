@@ -5,6 +5,7 @@ import com.patrick.operfile.core.Protocol;
 import javax.net.ssl.SSLSocket;
 import java.io.*;
 import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.nio.file.Path;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
@@ -13,6 +14,8 @@ public class FileSender {
     private final Pairing pairing;
     private final Consumer<String> status;
     private final IntConsumer progress;
+    private volatile SSLSocket activeSocket;
+    private volatile boolean isCancelled;
 
     public FileSender(Pairing pairing, Consumer<String> status, IntConsumer progress) {
         this.pairing = pairing;
@@ -24,6 +27,8 @@ public class FileSender {
         status.accept("Menghubungi " + device.name() + "...");
         progress.accept(-2);
         try (SSLSocket socket = connect(device, manualIp)) {
+            isCancelled = false;
+            activeSocket = socket;
             DataOutputStream output = new DataOutputStream(socket.getOutputStream());
             DataInputStream input = new DataInputStream(socket.getInputStream());
 
@@ -41,7 +46,9 @@ public class FileSender {
                 progress.accept(-1);
             }
         } catch (Exception e) {
-            status.accept("Gagal mengirim: " + e.getMessage());
+            status.accept(isCancelled ? "Dibatalkan" : "Gagal mengirim: " + e.getMessage());
+        }finally {
+            activeSocket = null;
         }
     }
 
@@ -75,6 +82,16 @@ public class FileSender {
             } catch (IOException ignored) {
             }
             return null;
+        }
+    }
+
+    public void cancel() {
+        SSLSocket socket = activeSocket;
+        if (socket == null) return;
+        isCancelled = true;
+        try {
+            socket.close();
+        } catch (IOException ignored) {
         }
     }
 }
