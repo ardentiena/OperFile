@@ -60,14 +60,16 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
             @Override
             protected void updateItem(DeviceStore.Device device, boolean empty) {
                 super.updateItem(device, empty);
-                setText(empty || device == null ? null
-                        : device.name() + "  (" + device.fingerprint().substring(0, 6) + ")");
+                setText(empty || device == null ? null : device.name());
             }
         });
         deviceList.setOnMouseClicked(event -> {
             DeviceStore.Device device = deviceList.getSelectionModel().getSelectedItem();
             if (device != null) phoneIpField.setText(device.lastAddress());
         });
+
+        Button renameButton = new Button("Ubah Nama");
+        renameButton.setOnAction(event -> renameSelectedDevice());
 
         Button removeButton = new Button("Hapus Perangkat");
         removeButton.setOnAction(event -> removeSelectedDevice());
@@ -76,14 +78,37 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
         phoneIpField.setPromptText("IP manual (opsional)");
         TitledPane advanced = new TitledPane("Lanjutan", phoneIpField);
         advanced.setExpanded(false);
-        VBox layout = new VBox(10, statusLabel, deviceList, sendButton, removeButton, qrButton,
-                folderLabel, folderButton, advanced);
+        VBox layout = new VBox(10, statusLabel, deviceList, sendButton, renameButton, removeButton,
+                qrButton, folderLabel, folderButton, advanced);
         layout.setPadding(new Insets(20));
         stage.setScene(new Scene(layout, 420, 340));
         stage.setTitle("OperFile");
         stage.show();
 
         startBackground(new FileReceiver(pairing, saveLocation, this));
+    }
+
+    private void renameSelectedDevice() {
+        DeviceStore.Device device = deviceList.getSelectionModel().getSelectedItem();
+        if (device == null) {
+            statusLabel.setText("Pilih perangkat dulu");
+            return;
+        }
+        TextInputDialog dialog = new TextInputDialog(device.name());
+        dialog.setHeaderText("Nama baru");
+        dialog.showAndWait().ifPresent(input -> {
+            String newName = input.trim();
+            if (newName.isEmpty()) {
+                statusLabel.setText("Nama tidak boleh kosong");
+                return;
+            }
+            try {
+                pairing.rename(device.fingerprint(), newName);
+                refreshDevices();
+            } catch (IOException e) {
+                statusLabel.setText("Gagal mengubah nama: " + e);
+            }
+        });
     }
 
     private void refreshDevices() {

@@ -47,16 +47,25 @@ public class Pairing {
 
     public synchronized boolean confirm(String receivedToken, DeviceStore.Device device) throws IOException {
         if (token == null || !token.equals(receivedToken)) return false;
-        store.save(device);
+        String name = store.find(device.fingerprint()).map(DeviceStore.Device::name)
+                .orElse(device.name() + " (" + device.fingerprint().substring(0, 6) + ")");
+        store.save(new DeviceStore.Device(device.fingerprint(), name, device.lastAddress()));
         token = null;
         return true;
+    }
+
+    public synchronized void rename(String fingerprint, String newName) throws IOException {
+        Optional<DeviceStore.Device> saved = store.find(fingerprint);
+        if (saved.isPresent()) {
+            store.save(new DeviceStore.Device(fingerprint, newName, saved.get().lastAddress()));
+        }
     }
 
     public boolean isPaired(String fingerprint) throws IOException {
         return store.find(fingerprint).isPresent();
     }
 
-    public void updateAddress(String fingerprint, String address) throws IOException {
+    public synchronized void updateAddress(String fingerprint, String address) throws IOException {
         Optional<DeviceStore.Device> saved = store.find(fingerprint);
         if (saved.isPresent()) {
             store.save(new DeviceStore.Device(fingerprint, saved.get().name(), address));
