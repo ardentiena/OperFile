@@ -125,4 +125,12 @@ public class Pairing {
         context.init(keys.getKeyManagers(), new TrustManager[]{trust}, null);
         return context;
     }
+
+    public List<DeviceStore.Device> devices() throws IOException {
+        return store.list();
+    }
+
+    public void remove(String fingerprint) throws IOException {
+        store.remove(fingerprint);
+    }
 }

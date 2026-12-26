@@ -29,6 +29,7 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
     private final Pairing pairing = new Pairing();
     private final FileSender sender = new FileSender(pairing, this::onStatus);
     private final SaveLocation saveLocation = new SaveLocation();
+    private final ListView<DeviceStore.Device> deviceList = new ListView<>();
     private Alert qrDialog;
 
     @Override
@@ -56,14 +57,69 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
             }
         });
 
-        VBox layout = new VBox(10, statusLabel, findButton, phoneIpField, sendButton, qrButton,
-                folderLabel, folderButton);
+        deviceList.setPrefHeight(110);
+        deviceList.setPlaceholder(new Label("Belum ada perangkat"));
+        deviceList.setCellFactory(list -> new ListCell<>() {
+            @Override
+            protected void updateItem(DeviceStore.Device device, boolean empty) {
+                super.updateItem(device, empty);
+                setText(empty || device == null ? null
+                        : device.name() + "  (" + device.fingerprint().substring(0, 6) + ")");
+            }
+        });
+        deviceList.setOnMouseClicked(event -> {
+            DeviceStore.Device device = deviceList.getSelectionModel().getSelectedItem();
+            if (device != null) phoneIpField.setText(device.lastAddress());
+        });
+
+        Button removeButton = new Button("Hapus Perangkat");
+        removeButton.setOnAction(event -> removeSelectedDevice());
+        refreshDevices();
+
+        VBox layout = new VBox(
+                10,
+                statusLabel,
+                deviceList,
+                removeButton,
+                findButton,
+                phoneIpField,
+                sendButton,
+                qrButton,
+                folderLabel,
+                folderButton
+        );
         layout.setPadding(new Insets(20));
         stage.setScene(new Scene(layout, 420, 340));
         stage.setTitle("OperFile");
         stage.show();
 
         startBackground(new FileReceiver(pairing, saveLocation, this));
+    }
+
+    private void refreshDevices() {
+        try {
+            deviceList.getItems().setAll(pairing.devices());
+        } catch (IOException e) {
+            statusLabel.setText("Gagal membaca daftar: " + e);
+        }
+    }
+
+    private void removeSelectedDevice() {
+        DeviceStore.Device device = deviceList.getSelectionModel().getSelectedItem();
+        if (device == null) {
+            statusLabel.setText("Pilih perangkat dulu");
+            return;
+        }
+        Alert dialog = new Alert(Alert.AlertType.CONFIRMATION,
+                "Hapus " + device.name() + "?", ButtonType.YES, ButtonType.NO);
+        if (dialog.showAndWait().orElse(ButtonType.NO) != ButtonType.YES) return;
+        try {
+            pairing.remove(device.fingerprint());
+            phoneIpField.clear();
+            refreshDevices();
+        } catch (IOException e) {
+            statusLabel.setText("Gagal menghapus: " + e);
+        }
     }
 
     @Override
@@ -79,6 +135,7 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
                     "Terima " + fileInfo.fileName() + " (" + fileInfo.sizeInBytes() + " byte)?",
                     ButtonType.YES, ButtonType.NO);
             answer.complete(dialog.showAndWait().orElse(ButtonType.NO) == ButtonType.YES);
+            refreshDevices();
         });
         return answer.get();
     }
@@ -89,6 +146,7 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
             if (qrDialog != null) qrDialog.close();
             phoneIpField.setText(phoneIp);
             statusLabel.setText("Pairing berhasil, siap kirim ke HP");
+            refreshDevices();
         });
     }
 
