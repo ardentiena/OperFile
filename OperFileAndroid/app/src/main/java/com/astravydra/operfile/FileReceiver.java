@@ -21,6 +21,8 @@ public class FileReceiver implements Runnable {
     private final Listener listener;
     private volatile SSLServerSocket server;
     private volatile boolean isStopped;
+    private volatile SSLSocket activeSocket;
+    private volatile boolean isCancelled;
 
     public FileReceiver(Context context, Pairing pairing, Listener listener) {
         this.context = context.getApplicationContext();
@@ -39,9 +41,15 @@ public class FileReceiver implements Runnable {
 
             while (!openedServer.isClosed()) {
                 try (SSLSocket sender = (SSLSocket) openedServer.accept()) {
+                    isCancelled = false;
+                    activeSocket = sender;
                     handle(sender);
                 } catch (Exception e) {
-                    if (!openedServer.isClosed()) listener.onStatus("Transfer gagal: " + e);
+                    if (!openedServer.isClosed()) {
+                        listener.onStatus(isCancelled ? "Dibatalkan" : "Transfer gagal: " + e);
+                    }
+                } finally {
+                    activeSocket = null;
                 }
             }
         } catch (Exception e) {
@@ -79,6 +87,7 @@ public class FileReceiver implements Runnable {
         } finally {
             listener.onProgress(-1);
         }
+        activeSocket = null;
         listener.onProgress(-2);
         try {
             saveToDownloads(temporaryFile);
@@ -110,5 +119,14 @@ public class FileReceiver implements Runnable {
         ContentValues finished = new ContentValues();
         finished.put(MediaStore.Downloads.IS_PENDING, 0);
         resolver.update(uri, finished, null, null);
+    }
+    public void cancel() {
+        SSLSocket socket = activeSocket;
+        if (socket == null) return;
+        isCancelled = true;
+        try {
+            socket.close();
+        } catch (IOException ignored) {
+        }
     }
 }

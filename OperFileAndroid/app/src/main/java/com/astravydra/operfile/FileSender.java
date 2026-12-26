@@ -17,6 +17,8 @@ public class FileSender {
     private final Pairing pairing;
     private final Consumer<String> status;
     private final IntConsumer progress;
+    private volatile SSLSocket activeSocket;
+    private volatile boolean isCancelled;
 
     public FileSender(Context context, Pairing pairing, Consumer<String> status, IntConsumer progress) {
         this.context = context.getApplicationContext();
@@ -35,6 +37,8 @@ public class FileSender {
                 }
                 status.accept("Menghubungi " + laptop.name() + "...");
                 try (SSLSocket socket = connect(laptop, manualIp)) {
+                    isCancelled = false;
+                    activeSocket = socket;
                     DataOutputStream output = new DataOutputStream(socket.getOutputStream());
                     DataInputStream input = new DataInputStream(socket.getInputStream());
 
@@ -55,7 +59,10 @@ public class FileSender {
                 Files.deleteIfExists(file);
             }
         } catch (Exception e) {
-            status.accept("Gagal mengirim: " + e.getMessage());
+            status.accept(isCancelled ? "Dibatalkan" : "Gagal mengirim: " + e.getMessage());
+        } finally {
+            activeSocket = null;
+            progress.accept(-1);
         }
     }
 
@@ -88,6 +95,16 @@ public class FileSender {
                 fileUri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
             if (cursor == null || !cursor.moveToFirst()) throw new IOException("Nama file tidak terbaca");
             return Paths.get(cursor.getString(0)).getFileName().toString();
+        }
+    }
+
+    public void cancel() {
+        SSLSocket socket = activeSocket;
+        if (socket == null) return;
+        isCancelled = true;
+        try {
+            socket.close();
+        } catch (IOException ignored) {
         }
     }
 }

@@ -75,6 +75,10 @@ public class MainActivity extends AppCompatActivity implements FileReceiver.List
         findViewById(R.id.advancedButton).setOnClickListener(view -> ipInput.setVisibility(
                 ipInput.getVisibility() == android.view.View.GONE
                         ? android.view.View.VISIBLE : android.view.View.GONE));
+        findViewById(R.id.cancelButton).setOnClickListener(view -> new Thread(() -> {
+            sender.cancel();
+            receiver.cancel();
+        }).start());
 
         if (Build.VERSION.SDK_INT >= 37
                 && checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK)
@@ -99,6 +103,8 @@ public class MainActivity extends AppCompatActivity implements FileReceiver.List
                 int shown = (int) Math.round(100 * Math.pow(percent / 100.0, 1.5));
                 progressBar.setProgress(shown, true);
             }
+            findViewById(R.id.cancelButton).setVisibility(percent == -1
+                    ? android.view.View.GONE : android.view.View.VISIBLE);
         });
     }
 
