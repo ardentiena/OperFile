@@ -27,16 +27,20 @@ public class MainActivity extends AppCompatActivity implements FileReceiver.List
     private TextView statusText;
     private EditText ipInput;
     private Pairing pairing;
-    private LaptopFinder finder;
     private FileSender sender;
     private FileReceiver receiver;
+    private String selectedFingerprint;
     private volatile CompletableFuture<Boolean> pendingAnswer;
 
     private final ActivityResultLauncher<String> filePicker =
             registerForActivityResult(new ActivityResultContracts.GetContent(), fileUri -> {
                 if (fileUri == null) return;
-                String laptopIp = ipInput.getText().toString().trim();
-                new Thread(() -> sender.send(fileUri, laptopIp)).start();
+                String manualIp = ipInput.getText().toString().trim();
+                for (LaptopStore.Laptop laptop : pairing.laptops()) {
+                    if (laptop.fingerprint().equals(selectedFingerprint)) {
+                        new Thread(() -> sender.send(fileUri, laptop, manualIp)).start();
+                    }
+                }
             });
 
     @Override
@@ -53,20 +57,21 @@ public class MainActivity extends AppCompatActivity implements FileReceiver.List
         statusText = findViewById(R.id.statusText);
         ipInput = findViewById(R.id.ipInput);
         pairing = new Pairing(this);
-        finder = new LaptopFinder(this);
         sender = new FileSender(this, pairing, this::onStatus);
         receiver = new FileReceiver(this, pairing, this);
 
-        findViewById(R.id.pickFileButton).setOnClickListener(view -> filePicker.launch("*/*"));
+        if (savedInstanceState != null) selectedFingerprint = savedInstanceState.getString("selected");
+
         findViewById(R.id.scanButton).setOnClickListener(view -> scanQr());
-        findViewById(R.id.findButton).setOnClickListener(view -> {
-            view.setEnabled(false);
-            new Thread(() -> {
-                findLaptops();
-                runOnUiThread(() -> view.setEnabled(true));
-            }).start();
-        });
-        findViewById(R.id.laptopsButton).setOnClickListener(view -> showSavedLaptops());
+        findViewById(R.id.sendButton).setOnClickListener(view -> chooseLaptop("Kirim ke", laptop -> {
+            selectedFingerprint = laptop.fingerprint();
+            filePicker.launch("*/*");
+        }));
+        findViewById(R.id.laptopsButton).setOnClickListener(view ->
+                chooseLaptop("Laptop tersimpan", this::showLaptopActions));
+        findViewById(R.id.advancedButton).setOnClickListener(view -> ipInput.setVisibility(
+                ipInput.getVisibility() == android.view.View.GONE
+                        ? android.view.View.VISIBLE : android.view.View.GONE));
 
         if (Build.VERSION.SDK_INT >= 37
                 && checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK)
@@ -122,35 +127,35 @@ public class MainActivity extends AppCompatActivity implements FileReceiver.List
             return;
         }
         onStatus("Pairing berhasil");
-        runOnUiThread(() -> ipInput.setText(ip));
     }
 
-    private void showSavedLaptops() {
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putString("selected", selectedFingerprint);
+    }
+
+    private void chooseLaptop(String title, java.util.function.Consumer<LaptopStore.Laptop> onChosen) {
         List<LaptopStore.Laptop> laptops = pairing.laptops();
         if (laptops.isEmpty()) {
-            onStatus("Belum ada laptop tersimpan");
+            onStatus("Belum ada laptop. Scan QR dulu.");
             return;
         }
-        String[] labels = laptops.stream()
-                .map(laptop -> laptop.name() + " (" + laptop.fingerprint().substring(0, 6) + ")")
-                .toArray(String[]::new);
-
+        String[] names = laptops.stream().map(LaptopStore.Laptop::name).toArray(String[]::new);
         new AlertDialog.Builder(this)
-                .setTitle("Laptop tersimpan")
-                .setItems(labels, (dialog, index) -> showLaptopActions(laptops.get(index)))
+                .setTitle(title)
+                .setItems(names, (dialog, index) -> onChosen.accept(laptops.get(index)))
                 .show();
     }
 
     private void showLaptopActions(LaptopStore.Laptop laptop) {
         new AlertDialog.Builder(this)
                 .setTitle(laptop.name())
-                .setMessage("Pakai laptop ini, atau hapus?")
-                .setPositiveButton("Pakai", (dialog, which) -> ipInput.setText(laptop.lastAddress()))
+                .setPositiveButton("Ubah Nama", (dialog, which) -> showRename(laptop))
                 .setNegativeButton("Hapus", (dialog, which) -> new AlertDialog.Builder(this)
                         .setMessage("Hapus " + laptop.name() + "?")
                         .setPositiveButton("Hapus", (confirm, button) -> {
                             pairing.remove(laptop.fingerprint());
-                            ipInput.setText("");
                             onStatus("Dihapus: " + laptop.name());
                         })
                         .setNegativeButton("Batal", null)
@@ -159,33 +164,23 @@ public class MainActivity extends AppCompatActivity implements FileReceiver.List
                 .show();
     }
 
-    private void findLaptops() {
-        onStatus("Mencari laptop...");
-        try {
-            Map<String, String> laptops = finder.find();
-            runOnUiThread(() -> showLaptopList(laptops));
-        } catch (IOException e) {
-            onStatus("Pencarian gagal: " + e);
-        }
-    }
-
-    private void showLaptopList(Map<String, String> laptops) {
-        if (isDestroyed()) return;
-        if (laptops.isEmpty()) {
-            statusText.setText("Laptop tidak ditemukan");
-            return;
-        }
-        List<String> addresses = new ArrayList<>(laptops.keySet());
-        String[] labels = addresses.stream()
-                .map(ip -> laptops.get(ip) + " (" + ip + ")")
-                .toArray(String[]::new);
-
+    private void showRename(LaptopStore.Laptop laptop) {
+        EditText nameInput = new EditText(this);
+        nameInput.setSingleLine();
+        nameInput.setText(laptop.name());
         new AlertDialog.Builder(this)
-                .setTitle("Pilih laptop")
-                .setItems(labels, (dialog, index) -> {
-                    ipInput.setText(addresses.get(index));
-                    statusText.setText("Dipilih: " + labels[index]);
+                .setTitle("Nama baru")
+                .setView(nameInput)
+                .setPositiveButton("Simpan", (dialog, which) -> {
+                    String newName = nameInput.getText().toString().trim();
+                    if (newName.isEmpty()) {
+                        onStatus("Nama tidak boleh kosong");
+                        return;
+                    }
+                    pairing.rename(laptop.fingerprint(), newName);
+                    onStatus("Nama diubah: " + newName);
                 })
+                .setNegativeButton("Batal", null)
                 .show();
     }
 

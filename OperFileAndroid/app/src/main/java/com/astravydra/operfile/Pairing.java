@@ -47,7 +47,12 @@ public class Pairing {
                 output.writeUTF("PAIR|" + token + "|" + android.os.Build.MODEL);
                 output.flush();
                 if (input.readBoolean()) {
-                    laptopStore.save(new LaptopStore.Laptop(fingerprint, input.readUTF(), ip));
+                    String serverName = input.readUTF();
+                    String name = serverName + " (" + fingerprint.substring(0, 6) + ")";
+                    for (LaptopStore.Laptop saved : laptopStore.list()) {
+                        if (saved.fingerprint().equals(fingerprint)) name = saved.name();
+                    }
+                    laptopStore.save(new LaptopStore.Laptop(fingerprint, name, ip));
                     return ip;
                 }
             } catch (Exception e) {
@@ -57,11 +62,23 @@ public class Pairing {
         return null;
     }
 
-    public SSLSocket connect(String ip) throws Exception {
-        return connect(ip, null);
+    public synchronized void rename(String fingerprint, String newName) {
+        for (LaptopStore.Laptop saved : laptopStore.list()) {
+            if (saved.fingerprint().equals(fingerprint)) {
+                laptopStore.save(new LaptopStore.Laptop(fingerprint, newName, saved.lastAddress()));
+            }
+        }
     }
 
-    private SSLSocket connect(String ip, String newFingerprint) throws Exception {
+    public synchronized void updateAddress(String fingerprint, String ip) {
+        for (LaptopStore.Laptop saved : laptopStore.list()) {
+            if (saved.fingerprint().equals(fingerprint)) {
+                laptopStore.save(new LaptopStore.Laptop(fingerprint, saved.name(), ip));
+            }
+        }
+    }
+
+    public SSLSocket connect(String ip, String newFingerprint) throws Exception {
         SSLSocket socket = (SSLSocket) createContext(newFingerprint).getSocketFactory().createSocket();
         try {
             socket.connect(new InetSocketAddress(ip, 5050), 5_000);
@@ -75,7 +92,7 @@ public class Pairing {
         }
     }
 
-    public void checkSender(X509Certificate certificate, String ip) throws Exception {
+    public synchronized void checkSender(X509Certificate certificate, String ip) throws Exception {
         String fingerprint = fingerprintOf(certificate);
         for (LaptopStore.Laptop laptop : laptopStore.list()) {
             if (laptop.fingerprint().equals(fingerprint)) {

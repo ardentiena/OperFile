@@ -21,7 +21,7 @@ public class FileSender {
         this.status = status;
     }
 
-    public void send(Uri fileUri, String laptopIp) {
+    public void send(Uri fileUri, LaptopStore.Laptop laptop, String manualIp) {
         try {
             Path folder = Files.createDirectories(context.getCacheDir().toPath().resolve("outgoing"));
             Path file = folder.resolve(readDisplayName(fileUri));
@@ -29,14 +29,15 @@ public class FileSender {
                 try (InputStream picked = context.getContentResolver().openInputStream(fileUri)) {
                     Files.copy(picked, file, StandardCopyOption.REPLACE_EXISTING);
                 }
-                try (SSLSocket socket = pairing.connect(laptopIp)) {
+                status.accept("Menghubungi " + laptop.name() + "...");
+                try (SSLSocket socket = connect(laptop, manualIp)) {
                     DataOutputStream output = new DataOutputStream(socket.getOutputStream());
                     DataInputStream input = new DataInputStream(socket.getInputStream());
 
-                    status.accept("Menunggu persetujuan laptop...");
+                    status.accept("Menunggu persetujuan " + laptop.name() + "...");
                     Protocol.sendFileInfo(file, output);
                     if (!input.readBoolean()) {
-                        status.accept("Ditolak laptop");
+                        status.accept("Ditolak " + laptop.name());
                         return;
                     }
                     Protocol.sendFileContent(file, output);
@@ -46,7 +47,31 @@ public class FileSender {
                 Files.deleteIfExists(file);
             }
         } catch (Exception e) {
-            status.accept("Gagal mengirim: " + e);
+            status.accept("Gagal mengirim: " + e.getMessage());
+        }
+    }
+
+    private SSLSocket connect(LaptopStore.Laptop laptop, String manualIp) throws IOException {
+        SSLSocket socket = tryConnect(laptop, manualIp.isEmpty() ? laptop.lastAddress() : manualIp);
+        if (socket != null) return socket;
+
+        status.accept("Mencari " + laptop.name() + "...");
+        for (String ip : new LaptopFinder(context).find().keySet()) {
+            socket = tryConnect(laptop, ip);
+            if (socket != null) return socket;
+        }
+        throw new IOException("Tidak bisa menjangkau " + laptop.name()
+                + ". Buka aplikasi di laptop, atau pairing ulang.");
+    }
+
+    private SSLSocket tryConnect(LaptopStore.Laptop laptop, String ip) {
+        try {
+            SSLSocket socket = pairing.connect(ip, laptop.fingerprint());
+            pairing.updateAddress(laptop.fingerprint(), ip);
+            return socket;
+        } catch (Exception e) {
+            android.util.Log.w("OperFile", "Gagal menyambung ke " + ip, e);
+            return null;
         }
     }
 
