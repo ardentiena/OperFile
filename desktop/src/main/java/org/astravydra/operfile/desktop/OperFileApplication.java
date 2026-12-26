@@ -5,7 +5,6 @@ import com.patrick.operfile.core.Protocol;
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.common.BitMatrix;
 import com.google.zxing.qrcode.QRCodeWriter;
-
 import javafx.animation.KeyFrame;
 import javafx.animation.KeyValue;
 import javafx.animation.Timeline;
@@ -19,15 +18,15 @@ import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
-
 import java.io.File;
 import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import javafx.stage.DirectoryChooser;
 import javafx.util.Duration;
-
 import javax.net.ssl.SSLSocket;
+import javafx.scene.input.TransferMode;
+import javafx.scene.layout.Region;
 
 public class OperFileApplication extends Application implements FileReceiver.Listener {
     private final Label statusLabel = new Label("Menyiapkan...");
@@ -102,6 +101,7 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
 
         VBox layout = new VBox(10, statusLabel, progressBar, cancelButton, deviceList, sendButton, renameButton, removeButton,
                 qrButton, folderLabel, folderButton, advanced);
+        enableDragAndDrop(layout);
         layout.setPadding(new Insets(20));
         stage.setScene(new Scene(layout, 420, 590));
         stage.setTitle("OperFile");
@@ -213,6 +213,13 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
     }
 
     private void chooseAndSend(Stage stage) {
+        chooseDevice().ifPresent(device -> {
+            File chosenFile = new FileChooser().showOpenDialog(stage);
+            if (chosenFile != null) send(device, chosenFile);
+        });
+    }
+
+    private Optional<DeviceStore.Device> chooseDevice() {
         Map<String, DeviceStore.Device> choices = new LinkedHashMap<>();
         try {
             for (DeviceStore.Device device : pairing.devices()) {
@@ -224,23 +231,51 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
             }
         } catch (IOException e) {
             statusLabel.setText("Gagal membaca daftar: " + e);
-            return;
+            return Optional.empty();
         }
         if (choices.isEmpty()) {
             statusLabel.setText("Belum ada perangkat. Pairing dulu.");
+            return Optional.empty();
+        }
+        ChoiceDialog<String> dialog = new ChoiceDialog<>(
+                choices.keySet().iterator().next(), choices.keySet());
+        dialog.setHeaderText("Kirim ke");
+        return dialog.showAndWait().map(choices::get);
+    }
+
+    private void send(DeviceStore.Device device, File file) {
+        String manualIp = phoneIpField.getText().trim();
+        startBackground(() -> sender.send(device, manualIp, file.toPath()));
+    }
+
+    private void enableDragAndDrop(Region area) {
+        area.setOnDragOver(event -> {
+            if (event.getDragboard().hasFiles()) event.acceptTransferModes(TransferMode.COPY);
+            event.consume();
+        });
+        area.setOnDragEntered(event -> {
+            if (event.getDragboard().hasFiles()) {
+                area.setStyle("-fx-border-color: #0096c9; -fx-border-width: 3; -fx-border-style: dashed;");
+            }
+        });
+        area.setOnDragExited(event -> area.setStyle(""));
+        area.setOnDragDropped(event -> {
+            boolean hasFiles = event.getDragboard().hasFiles();
+            if (hasFiles) {
+                List<File> files = List.copyOf(event.getDragboard().getFiles());
+                Platform.runLater(() -> sendDropped(files));
+            }
+            event.setDropCompleted(hasFiles);
+            event.consume();
+        });
+    }
+
+    private void sendDropped(List<File> files) {
+        if (files.size() != 1 || !files.get(0).isFile()) {
+            statusLabel.setText("Tarik satu file saja, bukan folder");
             return;
         }
-
-        String firstLabel = choices.keySet().iterator().next();
-        ChoiceDialog<String> dialog = new ChoiceDialog<>(firstLabel, choices.keySet());
-        dialog.setHeaderText("Kirim ke");
-        dialog.showAndWait().ifPresent(label -> {
-            File chosenFile = new FileChooser().showOpenDialog(stage);
-            if (chosenFile == null) return;
-            DeviceStore.Device device = choices.get(label);
-            String manualIp = phoneIpField.getText().trim();
-            startBackground(() -> sender.send(device, manualIp, chosenFile.toPath()));
-        });
+        chooseDevice().ifPresent(device -> send(device, files.get(0)));
     }
 
     private void showPairingQr() {
