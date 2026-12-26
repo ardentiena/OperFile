@@ -5,6 +5,7 @@ import com.patrick.operfile.core.Protocol;
 
 import javax.net.ssl.*;
 import java.io.*;
+import java.net.InetAddress;
 import java.nio.file.*;
 
 public class FileReceiver implements Runnable {
@@ -62,7 +63,10 @@ public class FileReceiver implements Runnable {
             boolean isValid = pairing.confirm(parts[1],
                     new DeviceStore.Device(fingerprint, phoneName, phoneIp));
             output.writeBoolean(isValid);
-            if (isValid) listener.onPaired(phoneIp);
+            if(isValid){
+                output.writeUTF(InetAddress.getLocalHost().getHostAddress());
+                listener.onPaired(phoneIp);
+            }
             return;
         }
         input.reset();

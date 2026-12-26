@@ -66,6 +66,7 @@ public class MainActivity extends AppCompatActivity implements FileReceiver.List
                 runOnUiThread(() -> view.setEnabled(true));
             }).start();
         });
+        findViewById(R.id.laptopsButton).setOnClickListener(view -> showSavedLaptops());
 
         if (Build.VERSION.SDK_INT >= 37
                 && checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK)
@@ -103,25 +104,59 @@ public class MainActivity extends AppCompatActivity implements FileReceiver.List
     private void scanQr() {
         GmsBarcodeScanning.getClient(this).startScan()
                 .addOnSuccessListener(barcode -> {
-                    String[] parts = pairing.saveFromQr(barcode.getRawValue());
+                    String[] parts = pairing.parseQr(barcode.getRawValue());
                     if (parts == null) {
                         onStatus("Bukan QR OperFile");
                         return;
                     }
-                    new Thread(() -> confirmPairing(parts[2], parts[3].split(","))).start();
+                    new Thread(() -> confirmPairing(parts)).start();
                 })
                 .addOnFailureListener(e -> onStatus("Scan gagal: " + e));
     }
 
-    private void confirmPairing(String token, String[] laptopIps) {
+    private void confirmPairing(String[] parts) {
         onStatus("Menghubungi laptop...");
-        String ip = pairing.confirm(Arrays.asList(laptopIps), token);
+        String ip = pairing.pair(parts[1], parts[2], parts[3].split(","));
         if (ip == null) {
             onStatus("Pairing belum terkonfirmasi, coba scan lagi");
             return;
         }
         onStatus("Pairing berhasil");
         runOnUiThread(() -> ipInput.setText(ip));
+    }
+
+    private void showSavedLaptops() {
+        List<LaptopStore.Laptop> laptops = pairing.laptops();
+        if (laptops.isEmpty()) {
+            onStatus("Belum ada laptop tersimpan");
+            return;
+        }
+        String[] labels = laptops.stream()
+                .map(laptop -> laptop.name() + " (" + laptop.fingerprint().substring(0, 6) + ")")
+                .toArray(String[]::new);
+
+        new AlertDialog.Builder(this)
+                .setTitle("Laptop tersimpan")
+                .setItems(labels, (dialog, index) -> showLaptopActions(laptops.get(index)))
+                .show();
+    }
+
+    private void showLaptopActions(LaptopStore.Laptop laptop) {
+        new AlertDialog.Builder(this)
+                .setTitle(laptop.name())
+                .setMessage("Pakai laptop ini, atau hapus?")
+                .setPositiveButton("Pakai", (dialog, which) -> ipInput.setText(laptop.lastAddress()))
+                .setNegativeButton("Hapus", (dialog, which) -> new AlertDialog.Builder(this)
+                        .setMessage("Hapus " + laptop.name() + "?")
+                        .setPositiveButton("Hapus", (confirm, button) -> {
+                            pairing.remove(laptop.fingerprint());
+                            ipInput.setText("");
+                            onStatus("Dihapus: " + laptop.name());
+                        })
+                        .setNegativeButton("Batal", null)
+                        .show())
+                .setNeutralButton("Batal", null)
+                .show();
     }
 
     private void findLaptops() {

@@ -58,6 +58,9 @@ public class FileReceiver implements Runnable {
 
     private void handle(SSLSocket sender) throws Exception {
         sender.setSoTimeout(30_000);
+        pairing.checkSender((java.security.cert.X509Certificate)
+                        sender.getSession().getPeerCertificates()[0],
+                sender.getInetAddress().getHostAddress());
         DataInputStream input = new DataInputStream(sender.getInputStream());
         DataOutputStream output = new DataOutputStream(sender.getOutputStream());
 

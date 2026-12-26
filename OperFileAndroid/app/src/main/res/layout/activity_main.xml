@@ -12,6 +12,11 @@
         android:layout_height="wrap_content"
         android:text="Menyiapkan..." />
     <Button
+        android:id="@+id/laptopsButton"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Laptop Tersimpan" />
+    <Button
         android:id="@+id/findButton"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
