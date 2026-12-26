@@ -7,14 +7,17 @@ import java.io.*;
 import java.net.InetSocketAddress;
 import java.nio.file.Path;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 
 public class FileSender {
     private final Pairing pairing;
     private final Consumer<String> status;
+    private final IntConsumer progress;
 
-    public FileSender(Pairing pairing, Consumer<String> status) {
+    public FileSender(Pairing pairing, Consumer<String> status, IntConsumer progress) {
         this.pairing = pairing;
         this.status = status;
+        this.progress = progress;
     }
 
     public void send(DeviceStore.Device device, String manualIp, Path file) {
@@ -29,8 +32,12 @@ public class FileSender {
                 status.accept("Ditolak " + device.name());
                 return;
             }
-            Protocol.sendFileContent(file, output);
-            if (input.readBoolean()) status.accept("Terkirim");
+            try {
+                Protocol.sendFileContent(file, output, progress);
+                if (input.readBoolean()) status.accept("Terkirim");
+            } finally {
+                progress.accept(-1);
+            }
         } catch (Exception e) {
             status.accept("Gagal mengirim: " + e.getMessage());
         }

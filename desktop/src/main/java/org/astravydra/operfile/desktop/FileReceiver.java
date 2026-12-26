@@ -13,6 +13,7 @@ public class FileReceiver implements Runnable {
         void onStatus(String message);
         boolean confirmFile(Protocol.FileInfo fileInfo) throws Exception;
         void onPaired(String phoneIp);
+        void onProgress(int percent);
     }
 
     private final Pairing pairing;
@@ -82,7 +83,12 @@ public class FileReceiver implements Runnable {
             listener.onStatus("Ditolak");
             return;
         }
-        Path savedFile = Protocol.receiveFileContent(input, downloadFolder, fileInfo);
+        Path savedFile;
+        try {
+            savedFile = Protocol.receiveFileContent(input, downloadFolder, fileInfo, listener::onProgress);
+        } finally {
+            listener.onProgress(-1);
+        }
         output.writeBoolean(true);
         listener.onStatus("Tersimpan: " + savedFile);
     }

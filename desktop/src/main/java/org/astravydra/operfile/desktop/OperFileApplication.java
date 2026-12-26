@@ -27,9 +27,10 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
     private final Label statusLabel = new Label("Menyiapkan...");
     private final TextField phoneIpField = new TextField();
     private final Pairing pairing = new Pairing();
-    private final FileSender sender = new FileSender(pairing, this::onStatus);
     private final SaveLocation saveLocation = new SaveLocation();
     private final ListView<DeviceStore.Device> deviceList = new ListView<>();
+    private final ProgressBar progressBar = new ProgressBar(0);
+    private final FileSender sender = new FileSender(pairing, this::onStatus, this::onProgress);
     private Alert qrDialog;
 
     @Override
@@ -78,10 +79,14 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
         phoneIpField.setPromptText("IP manual (opsional)");
         TitledPane advanced = new TitledPane("Lanjutan", phoneIpField);
         advanced.setExpanded(false);
-        VBox layout = new VBox(10, statusLabel, deviceList, sendButton, renameButton, removeButton,
+
+        progressBar.setVisible(false);
+        progressBar.setMaxWidth(Double.MAX_VALUE);
+
+        VBox layout = new VBox(10, statusLabel, progressBar, deviceList, sendButton, renameButton, removeButton,
                 qrButton, folderLabel, folderButton, advanced);
         layout.setPadding(new Insets(20));
-        stage.setScene(new Scene(layout, 420, 340));
+        stage.setScene(new Scene(layout, 420, 590));
         stage.setTitle("OperFile");
         stage.show();
 
@@ -135,6 +140,14 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
         } catch (IOException e) {
             statusLabel.setText("Gagal menghapus: " + e);
         }
+    }
+
+    @Override
+    public void onProgress(int percent) {
+        Platform.runLater(() -> {
+            progressBar.setVisible(percent >= 0);
+            progressBar.setProgress(Math.max(percent, 0) / 100.0);
+        });
     }
 
     @Override
