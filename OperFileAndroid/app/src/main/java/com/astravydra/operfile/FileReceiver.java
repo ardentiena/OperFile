@@ -13,6 +13,7 @@ public class FileReceiver implements Runnable {
     public interface Listener {
         void onStatus(String message);
         boolean confirmFile(Protocol.FileInfo fileInfo) throws Exception;
+        void onProgress(int percent);
     }
 
     private final Context context;
@@ -71,10 +72,18 @@ public class FileReceiver implements Runnable {
             listener.onStatus("Ditolak");
             return;
         }
-        Path temporaryFile = Protocol.receiveFileContent(input, context.getCacheDir().toPath(), fileInfo);
+        Path temporaryFile;
+        try {
+            temporaryFile = Protocol.receiveFileContent(
+                    input, context.getCacheDir().toPath(), fileInfo, listener::onProgress);
+        } finally {
+            listener.onProgress(-1);
+        }
+        listener.onProgress(-2);
         try {
             saveToDownloads(temporaryFile);
         } finally {
+            listener.onProgress(-1);
             Files.deleteIfExists(temporaryFile);
         }
         output.writeBoolean(true);

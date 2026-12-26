@@ -6,6 +6,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.widget.EditText;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import androidx.activity.result.ActivityResultLauncher;
@@ -31,6 +32,7 @@ public class MainActivity extends AppCompatActivity implements FileReceiver.List
     private FileReceiver receiver;
     private String selectedFingerprint;
     private volatile CompletableFuture<Boolean> pendingAnswer;
+    private ProgressBar progressBar;
 
     private final ActivityResultLauncher<String> filePicker =
             registerForActivityResult(new ActivityResultContracts.GetContent(), fileUri -> {
@@ -57,7 +59,8 @@ public class MainActivity extends AppCompatActivity implements FileReceiver.List
         statusText = findViewById(R.id.statusText);
         ipInput = findViewById(R.id.ipInput);
         pairing = new Pairing(this);
-        sender = new FileSender(this, pairing, this::onStatus);
+        progressBar = findViewById(R.id.progressBar);
+        sender = new FileSender(this, pairing, this::onStatus, this::onProgress);
         receiver = new FileReceiver(this, pairing, this);
 
         if (savedInstanceState != null) selectedFingerprint = savedInstanceState.getString("selected");
@@ -85,6 +88,18 @@ public class MainActivity extends AppCompatActivity implements FileReceiver.List
     @Override
     public void onStatus(String message) {
         runOnUiThread(() -> statusText.setText(message));
+    }
+
+    @Override
+    public void onProgress(int percent) {
+        runOnUiThread(() -> {
+            progressBar.setVisibility(percent == -1 ? android.view.View.GONE : android.view.View.VISIBLE);
+            progressBar.setIndeterminate(percent == -2);
+            if (percent >= 0) {
+                int shown = (int) Math.round(100 * Math.pow(percent / 100.0, 1.5));
+                progressBar.setProgress(shown, true);
+            }
+        });
     }
 
     @Override

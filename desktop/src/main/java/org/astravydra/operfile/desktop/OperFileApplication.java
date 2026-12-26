@@ -6,6 +6,9 @@ import com.google.zxing.BarcodeFormat;
 import com.google.zxing.common.BitMatrix;
 import com.google.zxing.qrcode.QRCodeWriter;
 
+import javafx.animation.KeyFrame;
+import javafx.animation.KeyValue;
+import javafx.animation.Timeline;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
@@ -22,6 +25,7 @@ import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import javafx.stage.DirectoryChooser;
+import javafx.util.Duration;
 
 public class OperFileApplication extends Application implements FileReceiver.Listener {
     private final Label statusLabel = new Label("Menyiapkan...");
@@ -32,6 +36,7 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
     private final ProgressBar progressBar = new ProgressBar(0);
     private final FileSender sender = new FileSender(pairing, this::onStatus, this::onProgress);
     private Alert qrDialog;
+    private Timeline progressAnimation;
 
     @Override
     public void start(Stage stage) {
@@ -145,8 +150,18 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
     @Override
     public void onProgress(int percent) {
         Platform.runLater(() -> {
-            progressBar.setVisible(percent >= 0);
-            progressBar.setProgress(Math.max(percent, 0) / 100.0);
+            if (progressAnimation != null) progressAnimation.stop();
+            progressBar.setVisible(percent != -1);
+
+            double target = percent == -2 ? ProgressBar.INDETERMINATE_PROGRESS
+                    : Math.pow(Math.max(percent, 0) / 100.0, 1.5);
+            if (percent < 0 || target < progressBar.getProgress()) {
+                progressBar.setProgress(target);
+                return;
+            }
+            progressAnimation = new Timeline(new KeyFrame(Duration.millis(200),
+                    new KeyValue(progressBar.progressProperty(), target)));
+            progressAnimation.play();
         });
     }
 

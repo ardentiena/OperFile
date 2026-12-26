@@ -22,6 +22,7 @@ public class FileSender {
 
     public void send(DeviceStore.Device device, String manualIp, Path file) {
         status.accept("Menghubungi " + device.name() + "...");
+        progress.accept(-2);
         try (SSLSocket socket = connect(device, manualIp)) {
             DataOutputStream output = new DataOutputStream(socket.getOutputStream());
             DataInputStream input = new DataInputStream(socket.getInputStream());
@@ -34,6 +35,7 @@ public class FileSender {
             }
             try {
                 Protocol.sendFileContent(file, output, progress);
+                progress.accept(-2);
                 if (input.readBoolean()) status.accept("Terkirim");
             } finally {
                 progress.accept(-1);

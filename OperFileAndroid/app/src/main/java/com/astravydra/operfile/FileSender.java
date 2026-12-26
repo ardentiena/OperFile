@@ -8,17 +8,21 @@ import android.provider.OpenableColumns;
 import java.io.*;
 import java.nio.file.*;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
+
 import javax.net.ssl.SSLSocket;
 
 public class FileSender {
     private final Context context;
     private final Pairing pairing;
     private final Consumer<String> status;
+    private final IntConsumer progress;
 
-    public FileSender(Context context, Pairing pairing, Consumer<String> status) {
+    public FileSender(Context context, Pairing pairing, Consumer<String> status, IntConsumer progress) {
         this.context = context.getApplicationContext();
         this.pairing = pairing;
         this.status = status;
+        this.progress = progress;
     }
 
     public void send(Uri fileUri, LaptopStore.Laptop laptop, String manualIp) {
@@ -40,8 +44,12 @@ public class FileSender {
                         status.accept("Ditolak " + laptop.name());
                         return;
                     }
-                    Protocol.sendFileContent(file, output);
-                    if (input.readBoolean()) status.accept("Terkirim");
+                    try {
+                        Protocol.sendFileContent(file, output, progress);
+                        if (input.readBoolean()) status.accept("Terkirim");
+                    } finally {
+                        progress.accept(-1);
+                    }
                 }
             } finally {
                 Files.deleteIfExists(file);
