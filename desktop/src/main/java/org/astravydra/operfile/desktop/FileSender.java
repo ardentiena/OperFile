@@ -24,11 +24,12 @@ public class FileSender {
     }
 
     public void send(DeviceStore.Device device, String manualIp, Path file) {
+        isCancelled = false;
         status.accept("Menghubungi " + device.name() + "...");
         progress.accept(-2);
         try (SSLSocket socket = connect(device, manualIp)) {
-            isCancelled = false;
             activeSocket = socket;
+            if (isCancelled) throw new ErrorMessages.UserError("Dibatalkan");
             DataOutputStream output = new DataOutputStream(socket.getOutputStream());
             DataInputStream input = new DataInputStream(socket.getInputStream());
 
@@ -46,22 +47,24 @@ public class FileSender {
                 progress.accept(-1);
             }
         } catch (Exception e) {
-            status.accept(isCancelled ? "Dibatalkan" : "Gagal mengirim: " + e.getMessage());
+            status.accept(isCancelled ? "Dibatalkan" : ErrorMessages.from(e));
         }finally {
             activeSocket = null;
+            progress.accept(-1);
         }
     }
 
     private SSLSocket connect(DeviceStore.Device device, String manualIp) throws IOException {
         SSLSocket socket = tryConnect(device, manualIp.isEmpty() ? device.lastAddress() : manualIp);
         if (socket != null) return socket;
-
+        if (isCancelled) throw new ErrorMessages.UserError("Dibatalkan");
         status.accept("Mencari " + device.name() + "...");
         for (String ip : PhoneFinder.find().values()) {
+            if (isCancelled) throw new ErrorMessages.UserError("Dibatalkan");
             socket = tryConnect(device, ip);
             if (socket != null) return socket;
         }
-        throw new IOException("Tidak bisa menjangkau " + device.name()
+        throw new ErrorMessages.UserError("Tidak bisa menjangkau " + device.name()
                 + ". Buka aplikasi di HP, atau pairing ulang.");
     }
 
@@ -86,9 +89,9 @@ public class FileSender {
     }
 
     public void cancel() {
+        isCancelled = true;
         SSLSocket socket = activeSocket;
         if (socket == null) return;
-        isCancelled = true;
         try {
             socket.close();
         } catch (IOException ignored) {

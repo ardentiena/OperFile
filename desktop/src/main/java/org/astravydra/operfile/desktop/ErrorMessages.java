@@ -1,0 +1,50 @@
+package org.astravydra.operfile.desktop;
+
+import javax.net.ssl.SSLException;
+import javax.net.ssl.SSLHandshakeException;
+import javax.net.ssl.SSLPeerUnverifiedException;
+import java.io.EOFException;
+import java.io.IOException;
+import java.net.BindException;
+import java.net.SocketException;
+import java.net.SocketTimeoutException;
+import java.nio.file.AccessDeniedException;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+
+public class ErrorMessages {
+    private static final Logger LOGGER = Logger.getLogger("OperFile");
+
+    /** Error yang pesannya sudah ditulis untuk pengguna. */
+    public static class UserError extends IOException {
+        public UserError(String message) {
+            super(message);
+        }
+    }
+
+    public static String from(Exception error) {
+        LOGGER.log(Level.WARNING, "OperFile error", error);
+
+        if (error instanceof UserError) return error.getMessage();
+        if (error instanceof SSLHandshakeException || error instanceof SSLPeerUnverifiedException) {
+            return "Perangkat belum saling mengenal. Lakukan pairing ulang dengan QR.";
+        }
+        if (error instanceof SocketTimeoutException) {
+            return "Perangkat tidak merespons. Pastikan aplikasinya masih terbuka.";
+        }
+        if (error instanceof BindException) {
+            return "OperFile mungkin sudah berjalan. Tutup yang lain, lalu buka lagi.";
+        }
+        if (error instanceof EOFException || error instanceof SocketException
+                || error instanceof SSLException) {
+            return "Koneksi terputus. Cek jaringan, lalu coba kirim lagi.";
+        }
+        if (error instanceof AccessDeniedException) {
+            return "Tidak bisa menulis ke folder itu. Pilih folder lain.";
+        }
+        if (error instanceof IllegalStateException) {
+            return "Pengaturan aplikasi belum lengkap (password kunci).";
+        }
+        return "Terjadi kesalahan. Coba lagi, dan cek ruang penyimpanan.";
+    }
+}

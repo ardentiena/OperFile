@@ -53,14 +53,13 @@ public class FileReceiver implements Runnable {
                     activeSocket = sender;
                     handle(sender);
                 } catch (Exception e) {
-                    listener.onStatus(isCancelled ? "Dibatalkan" : "Gagal menerima: " + e);
+                    listener.onStatus(isCancelled ? "Dibatalkan" : ErrorMessages.from(e));
                 } finally {
                     activeSocket = null;
                 }
             }
         } catch (Exception e) {
-            e.printStackTrace();
-            listener.onStatus("Tidak bisa memulai: " + e);
+            listener.onStatus(ErrorMessages.from(e));
         }
     }
 
@@ -89,7 +88,9 @@ public class FileReceiver implements Runnable {
         }
         input.reset();
 
-        if (!pairing.isPaired(fingerprint)) throw new IOException("Perangkat belum dipairing");
+        if (!pairing.isPaired(fingerprint)) {
+            throw new ErrorMessages.UserError("Perangkat tak dikenal mencoba mengirim, sudah ditolak.");
+        }
         pairing.updateAddress(fingerprint, sender.getInetAddress().getHostAddress());
 
         Protocol.FileInfo fileInfo = Protocol.readFileInfo(input);

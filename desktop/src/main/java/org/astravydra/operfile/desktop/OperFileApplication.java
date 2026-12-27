@@ -99,6 +99,8 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
             if (fileReceiver != null) fileReceiver.cancle();
         }));
 
+        statusLabel.setWrapText(true);
+
         VBox layout = new VBox(10, statusLabel, progressBar, cancelButton, deviceList, sendButton, renameButton, removeButton,
                 qrButton, folderLabel, folderButton, advanced);
         enableDragAndDrop(layout);
@@ -129,7 +131,7 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
                 pairing.rename(device.fingerprint(), newName);
                 refreshDevices();
             } catch (IOException e) {
-                statusLabel.setText("Gagal mengubah nama: " + e);
+                statusLabel.setText(ErrorMessages.from(e));
             }
         });
     }
@@ -138,7 +140,7 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
         try {
             deviceList.getItems().setAll(pairing.devices());
         } catch (IOException e) {
-            statusLabel.setText("Gagal membaca daftar: " + e);
+            statusLabel.setText(ErrorMessages.from(e));
         }
     }
 
@@ -156,7 +158,7 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
             phoneIpField.clear();
             refreshDevices();
         } catch (IOException e) {
-            statusLabel.setText("Gagal menghapus: " + e);
+            statusLabel.setText(ErrorMessages.from(e));
         }
     }
 
@@ -230,7 +232,7 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
                 choices.put(label, device);
             }
         } catch (IOException e) {
-            statusLabel.setText("Gagal membaca daftar: " + e);
+            statusLabel.setText(ErrorMessages.from(e));
             return Optional.empty();
         }
         if (choices.isEmpty()) {
@@ -294,7 +296,7 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
             qrDialog.getDialogPane().setContent(new ImageView(image));
             qrDialog.showAndWait();
         } catch (Exception e) {
-            statusLabel.setText("Gagal membuat QR: " + e);
+            statusLabel.setText(ErrorMessages.from(e));
         } finally {
             qrDialog = null;
             pairing.cancelToken();
