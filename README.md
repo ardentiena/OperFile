@@ -14,7 +14,7 @@ Simple file transfer between a laptop and an Android phone over a local network,
 
 ## Known limitations
 - One file at a time
-- The Android app must stay open to receive files
+- Sending from Android still requires the app to stay open
 - Discovery does not work on some networks
 - Cancel has no effect while connecting or preparing a file
 - Tested with one Android phone and one Windows laptop only
