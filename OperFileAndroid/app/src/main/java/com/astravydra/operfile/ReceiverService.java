@@ -7,6 +7,7 @@ import android.os.IBinder;
 
 import androidx.core.app.NotificationCompat;
 
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.*;
 
@@ -15,25 +16,29 @@ public class ReceiverService extends Service implements FileReceiver.Listener {
         void onStatus(String message);
         void onProgress(int percent);
         void onRunningChanged(boolean isRunning);
+        void onApproval(String id, String description);
     }
 
     private static final String STOP = "stop", ACCEPT = "accept", REJECT = "reject";
     private static final int STATUS_ID = 1, REQUEST_ID = 2;
-
     private static volatile ReceiverService instance;
     private static volatile Ui ui;
     private static volatile String lastStatus = "Penerimaan mati";
     private static volatile int lastProgress = -1;
-
     private FileReceiver receiver;
     private volatile CompletableFuture<Boolean> pendingAnswer;
     private volatile String pendingId;
+    private volatile String pendingText;
 
     public static void attach(Ui newUi) {
         ui = newUi;
         newUi.onStatus(lastStatus);
         newUi.onProgress(lastProgress);
         newUi.onRunningChanged(instance != null);
+        ReceiverService service = instance;
+        if (service != null && service.pendingText != null) {
+            newUi.onApproval(service.pendingId, service.pendingText);
+        }
     }
 
     public static void detach() {
@@ -49,6 +54,13 @@ public class ReceiverService extends Service implements FileReceiver.Listener {
         if (service != null) new Thread(service.receiver::cancel).start();
     }
 
+    public static void answer(String id, boolean isAccepted) {
+        ReceiverService service = instance;
+        if (service == null) return;
+        CompletableFuture<Boolean> pending = service.pendingAnswer;
+        if (pending != null && id.equals(service.pendingId)) pending.complete(isAccepted);
+    }
+
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent == null ? null : intent.getAction();
@@ -58,7 +70,7 @@ public class ReceiverService extends Service implements FileReceiver.Listener {
             stopSelf();
         } else {
             CompletableFuture<Boolean> answer = pendingAnswer;
-            if (answer != null && intent.getStringExtra("id").equals(pendingId)) {
+            if (answer != null && Objects.equals(intent.getStringExtra("id"), pendingId)) {
                 answer.complete(ACCEPT.equals(action));
             }
         }
@@ -87,8 +99,7 @@ public class ReceiverService extends Service implements FileReceiver.Listener {
                 .setSmallIcon(android.R.drawable.stat_sys_download_done)
                 .setContentTitle("OperFile")
                 .setContentText(message)
-                .setContentIntent(PendingIntent.getActivity(this, 0,
-                        new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE))
+                .setContentIntent(openAppIntent())
                 .addAction(0, "Matikan", serviceIntent(STOP, ""))
                 .setOngoing(true)
                 .build();
@@ -106,6 +117,12 @@ public class ReceiverService extends Service implements FileReceiver.Listener {
                 .build();
     }
 
+    private PendingIntent openAppIntent() {
+        Intent intent = new Intent(this, MainActivity.class)
+                .setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        return PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE);
+    }
+
     @Override
     public boolean confirmFile(Protocol.FileInfo fileInfo) throws Exception {
         NotificationManager manager = getSystemService(NotificationManager.class);
@@ -116,15 +133,19 @@ public class ReceiverService extends Service implements FileReceiver.Listener {
         CompletableFuture<Boolean> answer = new CompletableFuture<>();
         pendingId = UUID.randomUUID().toString();
         pendingAnswer = answer;
+        String description = fileInfo.fileName() + " (" + fileInfo.sizeInBytes() + " byte)";
 
         manager.notify(REQUEST_ID, new NotificationCompat.Builder(this, "incoming")
                 .setSmallIcon(android.R.drawable.stat_sys_download)
                 .setContentTitle("Terima file?")
-                .setContentText(fileInfo.fileName() + " (" + fileInfo.sizeInBytes() + " byte)")
+                .setContentText(description)
+                .setContentIntent(openAppIntent())
                 .addAction(answerAction("Terima", ACCEPT))
                 .addAction(answerAction("Tolak", REJECT))
                 .setOngoing(true)
                 .build());
+        pendingText = description;
+        if (ui != null) ui.onApproval(pendingId, pendingText);
         try {
             return answer.get(60, TimeUnit.SECONDS);
         } catch (TimeoutException noAnswer) {
@@ -132,6 +153,8 @@ public class ReceiverService extends Service implements FileReceiver.Listener {
         } finally {
             manager.cancel(REQUEST_ID);
             pendingAnswer = null;
+            pendingText = null;
+            if (ui != null) ui.onApproval(null, null);
         }
     }
 

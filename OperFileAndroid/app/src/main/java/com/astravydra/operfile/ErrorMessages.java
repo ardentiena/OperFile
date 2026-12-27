@@ -33,6 +33,9 @@ public class ErrorMessages {
                 || error instanceof SSLException) {
             return "Transfer terhenti. Mungkin dibatalkan di perangkat lain, atau jaringan terputus.";
         }
+        if (error instanceof Protocol.CancelledException) {
+            return "Dibatalkan oleh perangkat lain.";
+        }
         return "Terjadi kesalahan. Coba lagi, dan cek ruang penyimpanan.";
     }
 }

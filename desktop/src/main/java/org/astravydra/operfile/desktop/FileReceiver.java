@@ -9,17 +9,6 @@ import java.net.InetAddress;
 import java.nio.file.*;
 
 public class FileReceiver implements Runnable {
-
-    public void cancle() {
-        SSLSocket socket = activeSocket;
-        if (socket == null) return;
-        isCancelled = true;
-        try {
-            socket.close();
-        } catch (IOException ignored) {
-        }
-    }
-
     public interface Listener {
         void onStatus(String message);
         boolean confirmFile(Protocol.FileInfo fileInfo) throws Exception;
@@ -32,6 +21,7 @@ public class FileReceiver implements Runnable {
     private final SaveLocation saveLocation;
     private volatile SSLSocket activeSocket;
     private volatile boolean isCancelled;
+    private volatile boolean isReceiving;
 
     public FileReceiver(Pairing pairing, SaveLocation saveLocation, Listener listener) {
         this.pairing = pairing;
@@ -102,12 +92,31 @@ public class FileReceiver implements Runnable {
             return;
         }
         Path savedFile;
+        listener.onStatus("Menerima " + fileInfo.fileName() + "...");
+        sender.setSoTimeout(30_000);
+        isReceiving = true;
         try {
-            savedFile = Protocol.receiveFileContent(input, downloadFolder, fileInfo, listener::onProgress);
+            savedFile = Protocol.receiveFileContent(input, output, downloadFolder, fileInfo,
+                    listener::onProgress, () -> isCancelled);
         } finally {
+            isReceiving = false;
             listener.onProgress(-1);
         }
-        output.writeBoolean(true);
+        output.writeByte(Protocol.SAVED);
         listener.onStatus("Tersimpan: " + savedFile);
+    }
+
+    public void cancel() {
+        isCancelled = true;
+        SSLSocket socket = activeSocket;
+        if (socket == null) return;
+        boolean isTransferring = isReceiving;
+        new Thread(() -> {
+            try {
+                if (isTransferring) Thread.sleep(10_000);
+                socket.close();
+            } catch (IOException | InterruptedException ignored) {
+            }
+        }).start();
     }
 }

@@ -23,6 +23,7 @@ public class FileReceiver implements Runnable {
     private volatile boolean isStopped;
     private volatile SSLSocket activeSocket;
     private volatile boolean isCancelled;
+    private volatile boolean isReceiving;
 
     public FileReceiver(Context context, Pairing pairing, Listener listener) {
         this.context = context.getApplicationContext();
@@ -81,10 +82,14 @@ public class FileReceiver implements Runnable {
             return;
         }
         Path temporaryFile;
+        listener.onStatus("Menerima " + fileInfo.fileName() + "...");
+        isReceiving = true;
         try {
-            temporaryFile = Protocol.receiveFileContent(
-                    input, context.getCacheDir().toPath(), fileInfo, listener::onProgress);
+            temporaryFile = Protocol.receiveFileContent(input, output,
+                    context.getCacheDir().toPath(), fileInfo,
+                    listener::onProgress, () -> isCancelled);
         } finally {
+            isReceiving = false;
             listener.onProgress(-1);
         }
         activeSocket = null;
@@ -95,7 +100,7 @@ public class FileReceiver implements Runnable {
             listener.onProgress(-1);
             Files.deleteIfExists(temporaryFile);
         }
-        output.writeBoolean(true);
+        output.writeByte(Protocol.SAVED);
         listener.onStatus("Tersimpan di Download/OperFile: " + fileInfo.fileName());
     }
 
@@ -121,12 +126,16 @@ public class FileReceiver implements Runnable {
         resolver.update(uri, finished, null, null);
     }
     public void cancel() {
+        isCancelled = true;
         SSLSocket socket = activeSocket;
         if (socket == null) return;
-        isCancelled = true;
-        try {
-            socket.close();
-        } catch (IOException ignored) {
-        }
+        boolean isTransferring = isReceiving;
+        new Thread(() -> {
+            try {
+                if (isTransferring) Thread.sleep(10_000);
+                socket.close();
+            } catch (IOException | InterruptedException ignored) {
+            }
+        }).start();
     }
 }

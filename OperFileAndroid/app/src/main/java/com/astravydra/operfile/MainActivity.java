@@ -32,6 +32,7 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
     private FileSender sender;
     private String selectedFingerprint;
     private ProgressBar progressBar;
+    private AlertDialog approvalDialog;
 
     private final ActivityResultLauncher<String> filePicker =
             registerForActivityResult(new ActivityResultContracts.GetContent(), fileUri -> {
@@ -106,6 +107,7 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
 
     @Override
     protected void onStop() {
+        if(approvalDialog != null) approvalDialog.dismiss();
         ReceiverService.detach();
         super.onStop();
     }
@@ -114,6 +116,22 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
     public void onRunningChanged(boolean isRunning) {
         runOnUiThread(() -> ((android.widget.Button) findViewById(R.id.receiveButton))
                 .setText(isRunning ? "Matikan Penerimaan" : "Nyalakan Penerimaan"));
+    }
+
+    @Override
+    public void onApproval(String id, String description) {
+        runOnUiThread(() -> {
+            if (approvalDialog != null) approvalDialog.dismiss();
+            approvalDialog = null;
+            if (id == null || isDestroyed()) return;
+            approvalDialog = new AlertDialog.Builder(this)
+                    .setTitle("Terima file?")
+                    .setMessage(description)
+                    .setPositiveButton("Terima", (dialog, which) -> ReceiverService.answer(id, true))
+                    .setNegativeButton("Tolak", (dialog, which) -> ReceiverService.answer(id, false))
+                    .setCancelable(false)
+                    .show();
+        });
     }
 
     @Override

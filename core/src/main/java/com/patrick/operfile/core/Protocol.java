@@ -2,10 +2,15 @@ package com.patrick.operfile.core;
 
 import java.io.*;
 import java.nio.file.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.function.BooleanSupplier;
 import java.util.function.IntConsumer;
 
 public class Protocol {
     public static final long MAX_FILE_SIZE_IN_BYTES = 4L * 1024 * 1024 * 1024; // 4 GiB
+    public static final byte SAVED = 1;
+    public static final byte CANCELLED = 2;
 
     public record FileInfo(String fileName, long sizeInBytes) {}
 
@@ -15,43 +20,102 @@ public class Protocol {
         networkOutput.flush();
     }
 
-    public static void sendFileContent(Path fileToSend, DataOutputStream networkOutput,
-                                       IntConsumer onProgress) throws IOException {
-        try (InputStream fileInput = Files.newInputStream(fileToSend)) {
-            copyExactly(fileInput, networkOutput, Files.size(fileToSend), onProgress);
+    public static class CancelledException extends IOException {
+        public CancelledException() {
+            super("Transfer dibatalkan");
         }
-        networkOutput.flush();
     }
 
-    public static Path receiveFileContent(DataInputStream networkInput, Path downloadFolder,
-                                          FileInfo fileInfo, IntConsumer onProgress) throws IOException {
+    public static void sendFileContent(Path file, DataOutputStream output, DataInputStream input,
+                                       IntConsumer onProgress, BooleanSupplier isCancelRequested) throws IOException {
+        CompletableFuture<Byte> reply = new CompletableFuture<>();
+        Thread replyListener = new Thread(() -> {
+            try {
+                reply.complete(input.readByte());
+            } catch (IOException e) {
+                reply.completeExceptionally(e);
+            }
+        });
+        replyListener.setDaemon(true);
+        replyListener.start();
+
+        long size = Files.size(file);
+        long remaining = size;
+        int lastPercent = -1;
+        byte[] buffer = new byte[64 * 1024];
+        try (InputStream fileInput = Files.newInputStream(file)) {
+            while (remaining > 0 && !isCancelRequested.getAsBoolean() && !reply.isDone()) {
+                int count = fileInput.read(buffer, 0, (int) Math.min(buffer.length, remaining));
+                if (count == -1) throw new EOFException("File berubah saat dikirim");
+                output.writeInt(count);
+                output.write(buffer, 0, count);
+                remaining -= count;
+
+                int percent = (int) ((size - remaining) * 100 / size);
+                if (percent != lastPercent) {
+                    lastPercent = percent;
+                    onProgress.accept(percent);
+                }
+            }
+        }
+        if (remaining > 0) output.writeInt(-1);
+        output.flush();
+
+        try {
+            if (reply.get() != SAVED) throw new CancelledException();
+        } catch (ExecutionException e) {
+            if (e.getCause() instanceof IOException cause) throw cause;
+            throw new IOException(e);
+        } catch (InterruptedException e) {
+            throw new IOException(e);
+        }
+    }
+
+    public static Path receiveFileContent(DataInputStream input, DataOutputStream output,
+                                          Path downloadFolder, FileInfo fileInfo,
+                                          IntConsumer onProgress, BooleanSupplier isCancelRequested) throws IOException {
         Path partialFile = Files.createTempFile(downloadFolder, "incoming-", ".part");
         try {
-            try (OutputStream output = Files.newOutputStream(partialFile)) {
-                copyExactly(networkInput, output, fileInfo.sizeInBytes(), onProgress);
+            try (OutputStream fileOutput = Files.newOutputStream(partialFile)) {
+                long size = fileInfo.sizeInBytes();
+                long remaining = size;
+                int lastPercent = -1;
+                boolean isCancelling = false;
+                byte[] buffer = new byte[64 * 1024];
+
+                while (remaining > 0) {
+                    if (!isCancelling && isCancelRequested.getAsBoolean()) {
+                        output.writeByte(CANCELLED);
+                        output.flush();
+                        isCancelling = true;
+                    }
+                    int count = input.readInt();
+                    if (count == -1) {
+                        if (!isCancelling) {
+                            output.writeByte(CANCELLED);
+                            output.flush();
+                        }
+                        throw new CancelledException();
+                    }
+                    if (count <= 0 || count > buffer.length || count > remaining) {
+                        throw new IOException("Potongan data tidak valid");
+                    }
+                    input.readFully(buffer, 0, count);
+                    remaining -= count;
+                    if (isCancelling) continue;
+
+                    fileOutput.write(buffer, 0, count);
+                    int percent = (int) ((size - remaining) * 100 / size);
+                    if (percent != lastPercent) {
+                        lastPercent = percent;
+                        onProgress.accept(percent);
+                    }
+                }
+                if (isCancelling) throw new CancelledException();
             }
             return moveWithoutOverwriting(partialFile, downloadFolder, fileInfo.fileName());
         } finally {
             Files.deleteIfExists(partialFile);
-        }
-    }
-
-    private static void copyExactly(InputStream input, OutputStream output, long size,
-                                    IntConsumer onProgress) throws IOException {
-        byte[] buffer = new byte[64 * 1024];
-        long remaining = size;
-        int lastPercent = -1;
-        while (remaining > 0) {
-            int count = input.read(buffer, 0, (int) Math.min(buffer.length, remaining));
-            if (count == -1) throw new EOFException("Data berakhir sebelum lengkap");
-            output.write(buffer, 0, count);
-            remaining -= count;
-
-            int percent = (int) ((size - remaining) * 100 / size);
-            if (percent != lastPercent) {
-                lastPercent = percent;
-                onProgress.accept(percent);
-            }
         }
     }
 
@@ -73,7 +137,7 @@ public class Protocol {
         if (incomingFileSize < 0 || incomingFileSize > MAX_FILE_SIZE_IN_BYTES) {
             throw new IOException("Invalid file size: " + incomingFileSize);
         }
-
+    
         return new FileInfo(incomingFileName, incomingFileSize);
     }
 

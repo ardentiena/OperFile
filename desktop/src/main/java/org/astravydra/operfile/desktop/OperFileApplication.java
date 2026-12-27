@@ -96,7 +96,7 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
         cancelButton.visibleProperty().bind(progressBar.visibleProperty());
         cancelButton.setOnAction(event -> startBackground(() -> {
             sender.cancel();
-            if (fileReceiver != null) fileReceiver.cancle();
+            if (fileReceiver != null) fileReceiver.cancel();
         }));
 
         statusLabel.setWrapText(true);

@@ -19,6 +19,10 @@ public class FileSender {
     private final IntConsumer progress;
     private volatile SSLSocket activeSocket;
     private volatile boolean isCancelled;
+    private volatile boolean isSending;
+    private volatile long lastActivity;
+    private volatile int sentPercent;
+    private volatile boolean isStalled;
 
     public FileSender(Context context, Pairing pairing, Consumer<String> status, IntConsumer progress) {
         this.context = context.getApplicationContext();
@@ -39,7 +43,13 @@ public class FileSender {
                 try (SSLSocket socket = connect(laptop, manualIp)) {
                     isCancelled = false;
                     activeSocket = socket;
-                    DataOutputStream output = new DataOutputStream(socket.getOutputStream());
+                    DataOutputStream output = new DataOutputStream(new FilterOutputStream(socket.getOutputStream()) {
+                        @Override
+                        public void write(byte[] bytes, int offset, int length) throws IOException {
+                            out.write(bytes, offset, length);
+                            lastActivity = System.currentTimeMillis();
+                        }
+                    });
                     DataInputStream input = new DataInputStream(socket.getInputStream());
 
                     status.accept("Menunggu persetujuan " + laptop.name() + "...");
@@ -48,18 +58,26 @@ public class FileSender {
                         status.accept("Ditolak " + laptop.name());
                         return;
                     }
-                    try {
-                        Protocol.sendFileContent(file, output, progress);
-                        if (input.readBoolean()) status.accept("Terkirim");
-                    } finally {
-                        progress.accept(-1);
-                    }
+                    status.accept("Mengirim ke " + laptop.name() + "...");
+                    isStalled = false;
+                    sentPercent = 0;
+                    lastActivity = System.currentTimeMillis();
+                    isSending = true;
+                    socket.setSoLinger(true, 3);
+                    watch(socket);
+                    Protocol.sendFileContent(file, output, input, percent -> {
+                        sentPercent = percent;
+                        progress.accept(percent);
+                    }, () -> isCancelled);
+                    status.accept("Terkirim");
                 }
             } finally {
                 Files.deleteIfExists(file);
+                isSending = false;
             }
         } catch (Exception e) {
-            status.accept(isCancelled ? "Dibatalkan" : ErrorMessages.from(e));
+            status.accept(isCancelled ? "Dibatalkan"
+                    : isStalled ? "Koneksi terputus. Cek Wi-Fi kedua perangkat." : ErrorMessages.from(e));
         } finally {
             activeSocket = null;
             progress.accept(-1);
@@ -98,12 +116,36 @@ public class FileSender {
     }
 
     public void cancel() {
+        isCancelled = true;
         SSLSocket socket = activeSocket;
         if (socket == null) return;
-        isCancelled = true;
-        try {
-            socket.close();
-        } catch (IOException ignored) {
-        }
+        boolean isTransferring = isSending;
+        new Thread(() -> {
+            try {
+                if (isTransferring) Thread.sleep(10_000);
+                socket.close();
+            } catch (IOException | InterruptedException ignored) {
+            }
+        }).start();
+    }
+
+    private void watch(SSLSocket socket) {
+        Thread watchdog = new Thread(() -> {
+            while (isSending && activeSocket == socket) {
+                long limit = sentPercent < 100 ? 20_000 : 120_000;
+                try {
+                    if (System.currentTimeMillis() - lastActivity > limit) {
+                        isStalled = true;
+                        socket.close();
+                        return;
+                    }
+                    Thread.sleep(1_000);
+                } catch (IOException | InterruptedException e) {
+                    return;
+                }
+            }
+        });
+        watchdog.setDaemon(true);
+        watchdog.start();
     }
 }

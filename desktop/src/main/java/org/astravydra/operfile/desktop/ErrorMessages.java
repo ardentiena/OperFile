@@ -1,5 +1,7 @@
 package org.astravydra.operfile.desktop;
 
+import com.patrick.operfile.core.Protocol;
+
 import javax.net.ssl.SSLException;
 import javax.net.ssl.SSLHandshakeException;
 import javax.net.ssl.SSLPeerUnverifiedException;
@@ -44,6 +46,9 @@ public class ErrorMessages {
         }
         if (error instanceof IllegalStateException) {
             return "Pengaturan aplikasi belum lengkap (password kunci).";
+        }
+        if (error instanceof Protocol.CancelledException) {
+            return "Dibatalkan oleh perangkat lain.";
         }
         return "Terjadi kesalahan. Coba lagi, dan cek ruang penyimpanan.";
     }
