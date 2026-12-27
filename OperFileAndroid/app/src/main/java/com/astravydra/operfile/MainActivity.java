@@ -1,6 +1,7 @@
 package com.astravydra.operfile;
 
 import android.Manifest;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
@@ -24,14 +25,12 @@ import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 
-public class MainActivity extends AppCompatActivity implements FileReceiver.Listener {
+public class MainActivity extends AppCompatActivity implements ReceiverService.Ui {
     private TextView statusText;
     private EditText ipInput;
     private Pairing pairing;
     private FileSender sender;
-    private FileReceiver receiver;
     private String selectedFingerprint;
-    private volatile CompletableFuture<Boolean> pendingAnswer;
     private ProgressBar progressBar;
 
     private final ActivityResultLauncher<String> filePicker =
@@ -61,7 +60,6 @@ public class MainActivity extends AppCompatActivity implements FileReceiver.List
         pairing = new Pairing(this);
         progressBar = findViewById(R.id.progressBar);
         sender = new FileSender(this, pairing, this::onStatus, this::onProgress);
-        receiver = new FileReceiver(this, pairing, this);
 
         if (savedInstanceState != null) selectedFingerprint = savedInstanceState.getString("selected");
 
@@ -77,21 +75,45 @@ public class MainActivity extends AppCompatActivity implements FileReceiver.List
                         ? android.view.View.VISIBLE : android.view.View.GONE));
         findViewById(R.id.cancelButton).setOnClickListener(view -> new Thread(() -> {
             sender.cancel();
-            receiver.cancel();
+            ReceiverService.cancelTransfer();
         }).start());
 
-        if (Build.VERSION.SDK_INT >= 37
-                && checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK)
-                != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.ACCESS_LOCAL_NETWORK}, 1);
-        }
+        java.util.List<String> permissions = new java.util.ArrayList<>();
+        if (Build.VERSION.SDK_INT >= 33) permissions.add(Manifest.permission.POST_NOTIFICATIONS);
+        if (Build.VERSION.SDK_INT >= 37) permissions.add(Manifest.permission.ACCESS_LOCAL_NETWORK);
+        if (!permissions.isEmpty()) requestPermissions(permissions.toArray(new String[0]), 1);
 
-        new Thread(receiver).start();
+        findViewById(R.id.receiveButton).setOnClickListener(view -> {
+            Intent service = new Intent(this, ReceiverService.class);
+            if (ReceiverService.isRunning()) stopService(service);
+            else startForegroundService(service);
+        });
+        if (savedInstanceState == null) {
+            startForegroundService(new Intent(this, ReceiverService.class));
+        }
     }
 
     @Override
     public void onStatus(String message) {
         runOnUiThread(() -> statusText.setText(message));
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        ReceiverService.attach(this);
+    }
+
+    @Override
+    protected void onStop() {
+        ReceiverService.detach();
+        super.onStop();
+    }
+
+    @Override
+    public void onRunningChanged(boolean isRunning) {
+        runOnUiThread(() -> ((android.widget.Button) findViewById(R.id.receiveButton))
+                .setText(isRunning ? "Matikan Penerimaan" : "Nyalakan Penerimaan"));
     }
 
     @Override
@@ -106,25 +128,6 @@ public class MainActivity extends AppCompatActivity implements FileReceiver.List
             findViewById(R.id.cancelButton).setVisibility(percent == -1
                     ? android.view.View.GONE : android.view.View.VISIBLE);
         });
-    }
-
-    @Override
-    public boolean confirmFile(Protocol.FileInfo fileInfo) throws Exception {
-        CompletableFuture<Boolean> answer = new CompletableFuture<>();
-        pendingAnswer = answer;
-        runOnUiThread(() -> {
-            if (isDestroyed()) {
-                answer.complete(false);
-                return;
-            }
-            new AlertDialog.Builder(this)
-                    .setMessage("Terima " + fileInfo.fileName() + " (" + fileInfo.sizeInBytes() + " byte)?")
-                    .setPositiveButton("Terima", (dialog, which) -> answer.complete(true))
-                    .setNegativeButton("Tolak", (dialog, which) -> answer.complete(false))
-                    .setCancelable(false)
-                    .show();
-        });
-        return answer.get();
     }
 
     private void scanQr() {
@@ -203,12 +206,5 @@ public class MainActivity extends AppCompatActivity implements FileReceiver.List
                 })
                 .setNegativeButton("Batal", null)
                 .show();
-    }
-
-    @Override
-    protected void onDestroy() {
-        super.onDestroy();
-        if (pendingAnswer != null) pendingAnswer.complete(false);
-        receiver.stop();
     }
 }

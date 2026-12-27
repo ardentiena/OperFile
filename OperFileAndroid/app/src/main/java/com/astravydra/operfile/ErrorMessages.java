@@ -31,7 +31,7 @@ public class ErrorMessages {
         }
         if (error instanceof EOFException || error instanceof SocketException
                 || error instanceof SSLException) {
-            return "Koneksi terputus. Cek jaringan, lalu coba kirim lagi.";
+            return "Transfer terhenti. Mungkin dibatalkan di perangkat lain, atau jaringan terputus.";
         }
         return "Terjadi kesalahan. Coba lagi, dan cek ruang penyimpanan.";
     }

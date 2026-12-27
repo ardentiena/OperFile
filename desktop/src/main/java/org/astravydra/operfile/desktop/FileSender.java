@@ -65,7 +65,7 @@ public class FileSender {
             if (socket != null) return socket;
         }
         throw new ErrorMessages.UserError("Tidak bisa menjangkau " + device.name()
-                + ". Buka aplikasi di HP, atau pairing ulang.");
+                + ". Buka aplikasi di HP, pairing ulang, atau nyalakan penerimaan.");
     }
 
     private SSLSocket tryConnect(DeviceStore.Device device, String ip) {

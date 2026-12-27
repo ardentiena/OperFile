@@ -37,7 +37,7 @@ public class ErrorMessages {
         }
         if (error instanceof EOFException || error instanceof SocketException
                 || error instanceof SSLException) {
-            return "Koneksi terputus. Cek jaringan, lalu coba kirim lagi.";
+            return "Transfer terhenti. Mungkin dibatalkan di perangkat lain, atau jaringan terputus.";
         }
         if (error instanceof AccessDeniedException) {
             return "Tidak bisa menulis ke folder itu. Pilih folder lain.";

@@ -22,6 +22,11 @@
         android:layout_height="wrap_content"
         android:text="Batal"
         android:visibility="gone" />
+    <Button
+        android:id="@+id/receiveButton"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Nyalakan Penerimaan" />
     <Button android:id="@+id/sendButton"
         android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:text="Kirim File" />
