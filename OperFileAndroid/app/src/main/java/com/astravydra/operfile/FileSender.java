@@ -59,7 +59,7 @@ public class FileSender {
                 Files.deleteIfExists(file);
             }
         } catch (Exception e) {
-            status.accept(isCancelled ? "Dibatalkan" : "Gagal mengirim: " + e.getMessage());
+            status.accept(isCancelled ? "Dibatalkan" : ErrorMessages.from(e));
         } finally {
             activeSocket = null;
             progress.accept(-1);
@@ -75,8 +75,7 @@ public class FileSender {
             socket = tryConnect(laptop, ip);
             if (socket != null) return socket;
         }
-        throw new IOException("Tidak bisa menjangkau " + laptop.name()
-                + ". Buka aplikasi di laptop, atau pairing ulang.");
+        throw new ErrorMessages.UserError("Tidak bisa menjangkau " + laptop.name() + ". Buka aplikasi di laptop, atau pairing ulang.");
     }
 
     private SSLSocket tryConnect(LaptopStore.Laptop laptop, String ip) {

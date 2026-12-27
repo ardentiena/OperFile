@@ -137,7 +137,7 @@ public class MainActivity extends AppCompatActivity implements FileReceiver.List
                     }
                     new Thread(() -> confirmPairing(parts)).start();
                 })
-                .addOnFailureListener(e -> onStatus("Scan gagal: " + e));
+                .addOnFailureListener(e -> onStatus(ErrorMessages.from(e)));
     }
 
     private void confirmPairing(String[] parts) {

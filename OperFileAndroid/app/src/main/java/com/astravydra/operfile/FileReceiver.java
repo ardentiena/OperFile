@@ -46,14 +46,14 @@ public class FileReceiver implements Runnable {
                     handle(sender);
                 } catch (Exception e) {
                     if (!openedServer.isClosed()) {
-                        listener.onStatus(isCancelled ? "Dibatalkan" : "Transfer gagal: " + e);
+                        listener.onStatus(isCancelled ? "Dibatalkan" : ErrorMessages.from(e));
                     }
                 } finally {
                     activeSocket = null;
                 }
             }
         } catch (Exception e) {
-            listener.onStatus("Tidak bisa membuka port: " + e);
+            listener.onStatus(ErrorMessages.from(e));
         }
     }
 

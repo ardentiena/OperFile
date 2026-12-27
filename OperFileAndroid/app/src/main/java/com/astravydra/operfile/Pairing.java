@@ -100,7 +100,7 @@ public class Pairing {
                 return;
             }
         }
-        throw new IOException("Laptop belum dipairing");
+        throw new ErrorMessages.UserError("Laptop tak dikenal mencoba mengirim, sudah ditolak.");
     }
     public SSLServerSocket createServerSocket() throws Exception {
         SSLServerSocket server = (SSLServerSocket) createContext(null)
