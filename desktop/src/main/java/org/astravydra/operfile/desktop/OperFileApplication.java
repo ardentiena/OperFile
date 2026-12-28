@@ -20,6 +20,7 @@ import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import javafx.stage.DirectoryChooser;
@@ -216,8 +217,8 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
 
     private void chooseAndSend(Stage stage) {
         chooseDevice().ifPresent(device -> {
-            File chosenFile = new FileChooser().showOpenDialog(stage);
-            if (chosenFile != null) send(device, chosenFile);
+            List<File> chosenFiles = new FileChooser().showOpenMultipleDialog(stage);
+            if (chosenFiles != null) send(device, chosenFiles);
         });
     }
 
@@ -245,9 +246,10 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
         return dialog.showAndWait().map(choices::get);
     }
 
-    private void send(DeviceStore.Device device, File file) {
+    private void send(DeviceStore.Device device, List<File> files) {
         String manualIp = phoneIpField.getText().trim();
-        startBackground(() -> sender.send(device, manualIp, file.toPath()));
+        List<java.nio.file.Path> paths = files.stream().map(File::toPath).toList();
+        startBackground(() -> sender.send(device, manualIp, paths));
     }
 
     private void enableDragAndDrop(Region area) {
@@ -273,11 +275,11 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
     }
 
     private void sendDropped(List<File> files) {
-        if (files.size() != 1 || !files.get(0).isFile()) {
-            statusLabel.setText("Tarik satu file saja, bukan folder");
+        if (files.isEmpty() || !files.stream().allMatch(File::isFile)) {
+            statusLabel.setText("Tarik file saja, bukan folder");
             return;
         }
-        chooseDevice().ifPresent(device -> send(device, files.get(0)));
+        chooseDevice().ifPresent(device -> send(device, files));
     }
 
     private void showPairingQr() {

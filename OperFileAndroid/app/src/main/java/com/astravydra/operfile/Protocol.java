@@ -4,6 +4,8 @@ import android.telephony.mbms.FileInfo;
 
 import java.io.*;
 import java.nio.file.*;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.function.BooleanSupplier;
@@ -140,5 +142,28 @@ public class Protocol {
         } finally {
             Files.deleteIfExists(partialFile);
         }
+    }
+
+    public static void sendBatchInfo(List<Path> files, DataOutputStream output) throws IOException {
+        output.writeUTF("FILES|" + files.size());
+        for (Path file : files) sendFileInfo(file, output);
+        output.flush();
+    }
+
+    public static List<FileInfo> readBatchInfo(DataInputStream input) throws IOException {
+        String header = input.readUTF();
+        if (!header.matches("FILES\\|[0-9]{1,3}")) throw new IOException("Daftar file tidak valid");
+        int count = Integer.parseInt(header.substring(6));
+        if (count < 1 || count > 500) throw new IOException("Jumlah file tidak valid");
+
+        List<FileInfo> files = new ArrayList<>();
+        for (int i = 0; i < count; i++) files.add(readFileInfo(input));
+        return files;
+    }
+
+    public static FileInfo summarize(List<FileInfo> files) {
+        String name = files.get(0).fileName();
+        if (files.size() > 1) name += " dan " + (files.size() - 1) + " file lain";
+        return new FileInfo(name, files.stream().mapToLong(FileInfo::sizeInBytes).sum());
     }
 }

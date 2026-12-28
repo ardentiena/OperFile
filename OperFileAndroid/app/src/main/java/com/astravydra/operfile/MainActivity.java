@@ -35,12 +35,12 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
     private AlertDialog approvalDialog;
 
     private final ActivityResultLauncher<String> filePicker =
-            registerForActivityResult(new ActivityResultContracts.GetContent(), fileUri -> {
-                if (fileUri == null) return;
+            registerForActivityResult(new ActivityResultContracts.GetMultipleContents(), uris -> {
+                if (uris.isEmpty()) return;
                 String manualIp = ipInput.getText().toString().trim();
                 for (LaptopStore.Laptop laptop : pairing.laptops()) {
                     if (laptop.fingerprint().equals(selectedFingerprint)) {
-                        new Thread(() -> sender.send(fileUri, laptop, manualIp)).start();
+                        new Thread(() -> sender.send(uris, laptop, manualIp)).start();
                     }
                 }
             });

@@ -7,6 +7,7 @@ import java.io.*;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 
@@ -27,47 +28,56 @@ public class FileSender {
         this.progress = progress;
     }
 
-    public void send(DeviceStore.Device device, String manualIp, Path file) {
+    public void send(DeviceStore.Device device, String manualIp, List<Path> files) {
         isCancelled = false;
-        status.accept("Menghubungi " + device.name() + "...");
+        isStalled = false;
+        int sent = 0;
         progress.accept(-2);
+        status.accept("Menghubungi " + device.name() + "...");
         try (SSLSocket socket = connect(device, manualIp)) {
             activeSocket = socket;
             if (isCancelled) throw new ErrorMessages.UserError("Dibatalkan");
-            DataOutputStream output = new DataOutputStream(new FilterOutputStream(socket.getOutputStream()) {
-                @Override
-                public void write(byte[] bytes, int offset, int length) throws IOException {
-                    out.write(bytes, offset, length);
-                    lastActivity = System.currentTimeMillis();
-                }
-            });
+            DataOutputStream output = new DataOutputStream(
+                    new FilterOutputStream(socket.getOutputStream()) {
+                        @Override
+                        public void write(byte[] bytes, int offset, int length) throws IOException {
+                            out.write(bytes, offset, length);
+                            lastActivity = System.currentTimeMillis();
+                        }
+                    });
             DataInputStream input = new DataInputStream(socket.getInputStream());
 
             status.accept("Menunggu persetujuan " + device.name() + "...");
-            Protocol.sendFileInfo(file, output);
+            Protocol.sendBatchInfo(files, output);
             if (!input.readBoolean()) {
                 status.accept("Ditolak " + device.name());
                 return;
             }
-            status.accept("Mengirim ke " + device.name() + "...");
-            isStalled = false;
             sentPercent = 0;
             lastActivity = System.currentTimeMillis();
             isSending = true;
             socket.setSoLinger(true, 3);
             watch(socket);
-            Protocol.sendFileContent(file, output, input, percent -> {
-                sentPercent = percent;
-                progress.accept(percent);
-            }, () -> isCancelled);
-            status.accept("Terkirim");
+            for (Path file : files) {
+                sentPercent = 0;
+                lastActivity = System.currentTimeMillis();
+                status.accept("Mengirim " + file.getFileName()
+                        + " (" + (sent + 1) + "/" + files.size() + ")...");
+                Protocol.sendFileContent(file, output, input, percent -> {
+                    sentPercent = percent;
+                    progress.accept(percent);
+                }, () -> isCancelled);
+                sent++;
+            }
+            status.accept(sent + " file terkirim");
         } catch (Exception e) {
-            status.accept(isCancelled ? "Dibatalkan"
-                    : isStalled ? "Koneksi terputus. Cek Wi-Fi kedua perangkat." : ErrorMessages.from(e));
-        }finally {
+            String reason = isCancelled ? "Dibatalkan."
+                    : isStalled ? "Koneksi terputus." : ErrorMessages.from(e);
+            status.accept(reason + " " + sent + " dari " + files.size() + " file terkirim.");
+        } finally {
             activeSocket = null;
-            progress.accept(-1);
             isSending = false;
+            progress.accept(-1);
         }
     }
 

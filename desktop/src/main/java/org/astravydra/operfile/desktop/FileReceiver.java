@@ -7,6 +7,7 @@ import javax.net.ssl.*;
 import java.io.*;
 import java.net.InetAddress;
 import java.nio.file.*;
+import java.util.List;
 
 public class FileReceiver implements Runnable {
     public interface Listener {
@@ -83,27 +84,32 @@ public class FileReceiver implements Runnable {
         }
         pairing.updateAddress(fingerprint, sender.getInetAddress().getHostAddress());
 
-        Protocol.FileInfo fileInfo = Protocol.readFileInfo(input);
-        boolean isAccepted = listener.confirmFile(fileInfo);
-        Path downloadFolder = isAccepted ? saveLocation.folderFor(fileInfo.fileName()) : null;
+        List<Protocol.FileInfo> files = Protocol.readBatchInfo(input);
+        boolean isAccepted = listener.confirmFile(Protocol.summarize(files));
         output.writeBoolean(isAccepted);
         if (!isAccepted) {
             listener.onStatus("Ditolak");
             return;
         }
-        Path savedFile;
-        listener.onStatus("Menerima " + fileInfo.fileName() + "...");
-        sender.setSoTimeout(30_000);
+        int saved = 0;
         isReceiving = true;
         try {
-            savedFile = Protocol.receiveFileContent(input, output, downloadFolder, fileInfo,
-                    listener::onProgress, () -> isCancelled);
+            for (Protocol.FileInfo fileInfo : files) {
+                listener.onStatus("Menerima " + fileInfo.fileName()
+                        + " (" + (saved + 1) + "/" + files.size() + ")...");
+                Protocol.receiveFileContent(input, output, saveLocation.folderFor(fileInfo.fileName()),
+                        fileInfo, listener::onProgress, () -> isCancelled);
+                output.writeByte(Protocol.SAVED);
+                saved++;
+            }
+            listener.onStatus(saved + " file tersimpan");
+        } catch (Exception e) {
+            String reason = isCancelled ? "Dibatalkan." : ErrorMessages.from(e);
+            listener.onStatus(reason + " " + saved + " dari " + files.size() + " file tersimpan.");
         } finally {
             isReceiving = false;
             listener.onProgress(-1);
         }
-        output.writeByte(Protocol.SAVED);
-        listener.onStatus("Tersimpan: " + savedFile);
     }
 
     public void cancel() {

@@ -7,6 +7,8 @@ import android.provider.MediaStore;
 
 import java.io.*;
 import java.nio.file.*;
+import java.util.List;
+
 import javax.net.ssl.*;
 
 public class FileReceiver implements Runnable {
@@ -74,34 +76,40 @@ public class FileReceiver implements Runnable {
         DataInputStream input = new DataInputStream(sender.getInputStream());
         DataOutputStream output = new DataOutputStream(sender.getOutputStream());
 
-        Protocol.FileInfo fileInfo = Protocol.readFileInfo(input);
-        boolean isAccepted = listener.confirmFile(fileInfo);
+        java.util.List<Protocol.FileInfo> files = Protocol.readBatchInfo(input);
+        boolean isAccepted = listener.confirmFile(Protocol.summarize(files));
         output.writeBoolean(isAccepted);
         if (!isAccepted) {
             listener.onStatus("Ditolak");
             return;
         }
-        Path temporaryFile;
-        listener.onStatus("Menerima " + fileInfo.fileName() + "...");
+
+        int saved = 0;
         isReceiving = true;
         try {
-            temporaryFile = Protocol.receiveFileContent(input, output,
-                    context.getCacheDir().toPath(), fileInfo,
-                    listener::onProgress, () -> isCancelled);
+            for (Protocol.FileInfo fileInfo : files) {
+                listener.onStatus("Menerima " + fileInfo.fileName()
+                        + " (" + (saved + 1) + "/" + files.size() + ")...");
+                Path temporaryFile = Protocol.receiveFileContent(input, output,
+                        context.getCacheDir().toPath(), fileInfo,
+                        listener::onProgress, () -> isCancelled);
+                listener.onProgress(-2);
+                try {
+                    saveToDownloads(temporaryFile);
+                } finally {
+                    Files.deleteIfExists(temporaryFile);
+                }
+                output.writeByte(Protocol.SAVED);
+                saved++;
+            }
+            listener.onStatus(saved + " file tersimpan di Download/OperFile");
+        } catch (Exception e) {
+            String reason = isCancelled ? "Dibatalkan." : ErrorMessages.from(e);
+            listener.onStatus(reason + " " + saved + " dari " + files.size() + " file tersimpan.");
         } finally {
             isReceiving = false;
             listener.onProgress(-1);
         }
-        activeSocket = null;
-        listener.onProgress(-2);
-        try {
-            saveToDownloads(temporaryFile);
-        } finally {
-            listener.onProgress(-1);
-            Files.deleteIfExists(temporaryFile);
-        }
-        output.writeByte(Protocol.SAVED);
-        listener.onStatus("Tersimpan di Download/OperFile: " + fileInfo.fileName());
     }
 
     private void saveToDownloads(Path receivedFile) throws IOException {
