@@ -11,17 +11,15 @@ Simple file transfer between a laptop and an Android phone over a local network,
 - Automatic device discovery, with manual IP as a fallback
 - Desktop: received files sorted into `~/OperFile/{images,videos,audio,documents,others}`, or a folder you choose until the app closes
 - Android: received files saved to `Download/OperFile`
+- Send multiple files at once, with one approval
 
 ## Known limitations
-- One file at a time
 - Sending from Android still requires the app to stay open
 - Discovery does not work on some networks
 - Cancel has no effect while connecting or preparing a file
 - Tested with one Android phone and one Windows laptop only
 
 ## Planned
-- Drag and drop on desktop
-- Multiple files, background receiving, friendlier error messages
 - Phone-to-phone and laptop-to-laptop transfers
 - Installer and signed APK
 
