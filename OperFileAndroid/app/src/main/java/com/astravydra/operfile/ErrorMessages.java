@@ -19,6 +19,12 @@ public class ErrorMessages {
     public static String from(Exception error) {
         android.util.Log.w("OperFile", "OperFile error", error);
 
+        if (error instanceof Protocol.VersionMismatchException) {
+            return "Versi aplikasi berbeda. Perbarui OperFile di laptop dan HP.";
+        }
+        if (error instanceof Protocol.CancelledException) {
+            return "Dibatalkan oleh perangkat lain.";
+        }
         if (error instanceof UserError) return error.getMessage();
         if (error instanceof SSLHandshakeException || error instanceof SSLPeerUnverifiedException) {
             return "Perangkat belum saling mengenal. Scan QR di laptop lagi.";
@@ -32,9 +38,6 @@ public class ErrorMessages {
         if (error instanceof EOFException || error instanceof SocketException
                 || error instanceof SSLException) {
             return "Transfer terhenti. Mungkin dibatalkan di perangkat lain, atau jaringan terputus.";
-        }
-        if (error instanceof Protocol.CancelledException) {
-            return "Dibatalkan oleh perangkat lain.";
         }
         return "Terjadi kesalahan. Coba lagi, dan cek ruang penyimpanan.";
     }

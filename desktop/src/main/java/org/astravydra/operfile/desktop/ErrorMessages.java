@@ -27,6 +27,12 @@ public class ErrorMessages {
     public static String from(Exception error) {
         LOGGER.log(Level.WARNING, "OperFile error", error);
 
+        if (error instanceof Protocol.VersionMismatchException) {
+            return "Versi aplikasi berbeda. Perbarui OperFile di laptop dan HP.";
+        }
+        if (error instanceof Protocol.CancelledException) {
+            return "Dibatalkan oleh perangkat lain.";
+        }
         if (error instanceof UserError) return error.getMessage();
         if (error instanceof SSLHandshakeException || error instanceof SSLPeerUnverifiedException) {
             return "Perangkat belum saling mengenal. Lakukan pairing ulang dengan QR.";
@@ -46,9 +52,6 @@ public class ErrorMessages {
         }
         if (error instanceof IllegalStateException) {
             return "Pengaturan aplikasi belum lengkap (password kunci).";
-        }
-        if (error instanceof Protocol.CancelledException) {
-            return "Dibatalkan oleh perangkat lain.";
         }
         return "Terjadi kesalahan. Coba lagi, dan cek ruang penyimpanan.";
     }

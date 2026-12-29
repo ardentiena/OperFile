@@ -59,6 +59,7 @@ public class FileReceiver implements Runnable {
         String fingerprint = Pairing.fingerprintOf(sender.getSession().getPeerCertificates()[0]);
         DataInputStream input = new DataInputStream(new BufferedInputStream(sender.getInputStream()));
         DataOutputStream output = new DataOutputStream(sender.getOutputStream());
+        Protocol.checkVersion(input, output);
 
         input.mark(70_000);
         String firstMessage = input.readUTF();

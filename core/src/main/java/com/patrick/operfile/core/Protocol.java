@@ -13,6 +13,7 @@ public class Protocol {
     public static final long MAX_FILE_SIZE_IN_BYTES = 4L * 1024 * 1024 * 1024; // 4 GiB
     public static final byte SAVED = 1;
     public static final byte CANCELLED = 2;
+    public static final int VERSION = 1;
 
     public record FileInfo(String fileName, long sizeInBytes) {}
 
@@ -181,5 +182,29 @@ public class Protocol {
             }
         }
         throw new IOException("Terlalu banyak file bernama " + fileName);
+    }
+
+    public static class VersionMismatchException extends IOException {
+        public VersionMismatchException() {
+            super("Versi protokol berbeda");
+        }
+    }
+
+    public static void sendVersion(DataOutputStream output, DataInputStream input) throws IOException {
+        output.writeUTF("VERSION|" + VERSION);
+        output.flush();
+        try {
+            if (input.readInt() != VERSION) throw new VersionMismatchException();
+        } catch (EOFException oldReceiver) {
+            throw new VersionMismatchException();
+        }
+    }
+
+    public static void checkVersion(DataInputStream input, DataOutputStream output) throws IOException {
+        String message = input.readUTF();
+        if (!message.startsWith("VERSION|")) throw new VersionMismatchException();
+        output.writeInt(VERSION);
+        output.flush();
+        if (!message.equals("VERSION|" + VERSION)) throw new VersionMismatchException();
     }
 }

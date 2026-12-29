@@ -163,7 +163,13 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
 
     private void confirmPairing(String[] parts) {
         onStatus("Menghubungi laptop...");
-        String ip = pairing.pair(parts[1], parts[2], parts[3].split(","));
+        String ip;
+        try {
+            ip = pairing.pair(parts[1], parts[2], parts[3].split(","));
+        } catch (Protocol.VersionMismatchException e) {
+            onStatus(ErrorMessages.from(e));
+            return;
+        }
         if (ip == null) {
             onStatus("Pairing belum terkonfirmasi, coba scan lagi");
             return;

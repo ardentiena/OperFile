@@ -39,11 +39,12 @@ public class Pairing {
         return content.split("\\|");
     }
 
-    public String pair(String fingerprint, String token, String[] ips) {
+    public String pair(String fingerprint, String token, String[] ips) throws Protocol.VersionMismatchException {
         for (String ip : ips) {
             try (SSLSocket socket = connect(ip, fingerprint)) {
                 DataOutputStream output = new DataOutputStream(socket.getOutputStream());
                 DataInputStream input = new DataInputStream(socket.getInputStream());
+                Protocol.sendVersion(output, input);
                 output.writeUTF("PAIR|" + token + "|" + android.os.Build.MODEL);
                 output.flush();
                 if (input.readBoolean()) {
@@ -55,6 +56,8 @@ public class Pairing {
                     laptopStore.save(new LaptopStore.Laptop(fingerprint, name, ip));
                     return ip;
                 }
+            } catch (Protocol.VersionMismatchException e){
+                throw e;
             } catch (Exception e) {
                 android.util.Log.w("OperFile", "Pairing gagal ke " + ip, e);
             }

@@ -46,6 +46,7 @@ public class FileSender {
                         }
                     });
             DataInputStream input = new DataInputStream(socket.getInputStream());
+            Protocol.sendVersion(output, input);
 
             status.accept("Menunggu persetujuan " + device.name() + "...");
             Protocol.sendBatchInfo(files, output);

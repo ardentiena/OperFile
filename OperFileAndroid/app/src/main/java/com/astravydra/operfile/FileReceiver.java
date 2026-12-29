@@ -75,6 +75,7 @@ public class FileReceiver implements Runnable {
                 sender.getInetAddress().getHostAddress());
         DataInputStream input = new DataInputStream(sender.getInputStream());
         DataOutputStream output = new DataOutputStream(sender.getOutputStream());
+        Protocol.checkVersion(input, output);
 
         java.util.List<Protocol.FileInfo> files = Protocol.readBatchInfo(input);
         boolean isAccepted = listener.confirmFile(Protocol.summarize(files));
