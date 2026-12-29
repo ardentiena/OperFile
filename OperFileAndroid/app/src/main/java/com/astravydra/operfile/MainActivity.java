@@ -162,19 +162,23 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
     }
 
     private void confirmPairing(String[] parts) {
-        onStatus("Menghubungi laptop...");
-        String ip;
+        runOnUiThread(() -> setPairingBusy(true));
+        onStatus("Sedang pairing, jangan tutup QR di laptop...");
         try {
-            ip = pairing.pair(parts[1], parts[2], parts[3].split(","));
+            String ip = pairing.pair(parts[1], parts[2], parts[3].split(","));
+            onStatus(ip == null ? "Pairing belum terkonfirmasi, coba scan lagi" : "Pairing berhasil");
         } catch (Protocol.VersionMismatchException e) {
             onStatus(ErrorMessages.from(e));
-            return;
+        } finally {
+            runOnUiThread(() -> setPairingBusy(false));
         }
-        if (ip == null) {
-            onStatus("Pairing belum terkonfirmasi, coba scan lagi");
-            return;
-        }
-        onStatus("Pairing berhasil");
+    }
+
+    private void setPairingBusy(boolean isBusy) {
+        int visibility = isBusy ? android.view.View.VISIBLE : android.view.View.GONE;
+        findViewById(R.id.pairingSpinner).setVisibility(visibility);
+        findViewById(R.id.pairingText).setVisibility(visibility);
+        findViewById(R.id.scanButton).setEnabled(!isBusy);
     }
 
     @Override

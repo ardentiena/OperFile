@@ -78,7 +78,14 @@ public class FileSender {
 
             status.accept("Menunggu persetujuan " + laptop.name() + "...");
             Protocol.sendBatchInfo(files, output);
-            if (!input.readBoolean()) {
+            boolean isAccepted;
+            try {
+                isAccepted = input.readBoolean();
+            } catch (EOFException closed) {
+                throw new ErrorMessages.UserError(
+                        "Laptop menutup koneksi. Kalau HP ini sudah dihapus di laptop, scan QR lagi.");
+            }
+            if (!isAccepted) {
                 status.accept("Ditolak " + laptop.name());
                 return;
             }

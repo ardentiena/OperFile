@@ -11,6 +11,7 @@ import javafx.animation.Timeline;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
+import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.image.*;
@@ -295,7 +296,11 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
             qrDialog = new Alert(Alert.AlertType.INFORMATION);
             qrDialog.setHeaderText("Scan dari aplikasi HP");
             qrDialog.setGraphic(null);
-            qrDialog.getDialogPane().setContent(new ImageView(image));
+            Label hint = new Label("Menunggu HP... biarkan jendela ini terbuka");
+            ProgressIndicator spinner = new ProgressIndicator();
+            VBox content = new VBox(10, new ImageView(image), spinner, hint);
+            content.setAlignment(Pos.CENTER);
+            qrDialog.getDialogPane().setContent(content);
             qrDialog.showAndWait();
         } catch (Exception e) {
             statusLabel.setText(ErrorMessages.from(e));
