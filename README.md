@@ -1,5 +1,7 @@
 # OperFile
 
+![Build](https://github.com/budi/operfile/actions/workflows/build.yml/badge.svg?branch=develop)
+
 Simple file transfer between a laptop and an Android phone over a local network, built with Java.
 
 > ⚠️ **Early development.** Transfers use mutual TLS between paired devices, but this has not been security reviewed. Do not use it for sensitive files.
