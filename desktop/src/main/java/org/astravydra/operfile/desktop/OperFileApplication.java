@@ -40,8 +40,8 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
     public void start(Stage stage) {
         phoneIpField.setPromptText("IP HP");
 
-        Button sendButton = new Button("Kirim File");
-        sendButton.setOnAction(event -> chooseAndSend(stage));
+        Button fileSendButton = new Button("Kirim File");
+        fileSendButton.setOnAction(event -> chooseAndSend(stage));
 
         Button qrButton = new Button("Tampilkan QR Pairing");
         qrButton.setOnAction(event -> showPairingQr());
@@ -57,6 +57,12 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
                 folderLabel.setText("Simpan ke: " + chosenFolder);
             }
         });
+
+        Button folderSendButton = new Button("Kirim Folder");
+        folderSendButton.setOnAction(event -> chooseDevice().ifPresent(device -> {
+            File folder = new DirectoryChooser().showDialog(stage);
+            if (folder != null) send(device, List.of(folder));
+        }));
 
         deviceList.setPrefHeight(110);
         deviceList.setPlaceholder(new Label("Belum ada perangkat"));
@@ -84,7 +90,7 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
         advanced.setExpanded(false);
         statusLabel.setWrapText(true);
 
-        VBox layout = new VBox(10, statusLabel, sendProgress, receiveProgress, deviceList, sendButton, renameButton, removeButton,
+        VBox layout = new VBox(10, statusLabel, sendProgress, receiveProgress, deviceList, fileSendButton, folderSendButton, renameButton, removeButton,
                 qrButton, folderLabel, folderButton, advanced);
         enableDragAndDrop(layout);
         layout.setPadding(new Insets(20));
@@ -252,10 +258,7 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
     }
 
     private void sendDropped(List<File> files) {
-        if (files.isEmpty() || !files.stream().allMatch(File::isFile)) {
-            statusLabel.setText("Tarik file saja, bukan folder");
-            return;
-        }
+        if (files.isEmpty()) return;
         chooseDevice().ifPresent(device -> send(device, files));
     }
 

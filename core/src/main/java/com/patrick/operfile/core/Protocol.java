@@ -13,7 +13,7 @@ public class Protocol {
     public static final long MAX_FILE_SIZE_IN_BYTES = 4L * 1024 * 1024 * 1024; // 4 GiB
     public static final byte SAVED = 1;
     public static final byte CANCELLED = 2;
-    public static final int VERSION = 1;
+    public static final int VERSION = 2;
 
     public record FileInfo(String fileName, long sizeInBytes) {}
 
@@ -126,16 +126,18 @@ public class Protocol {
         String incomingFileName = networkInput.readUTF();
         long incomingFileSize = networkInput.readLong();
 
-        Path fileNameForPathCheck = Paths.get(incomingFileName).getFileName();
-
-        boolean isUnsafeFileName = fileNameForPathCheck == null
-                || !fileNameForPathCheck.toString().equals(incomingFileName)
-                || incomingFileName.isEmpty()
-                || incomingFileName.equals(".")
-                || incomingFileName.equals("..");
-
-        if (isUnsafeFileName) {
-            throw new IOException("Unsafe file name: " + incomingFileName);
+        if (incomingFileName.contains("/")) {
+            RelativePath.parse(incomingFileName);
+        } else {
+            Path fileNameForPathCheck = Paths.get(incomingFileName).getFileName();
+            boolean isUnsafeFileName = fileNameForPathCheck == null
+                    || !fileNameForPathCheck.toString().equals(incomingFileName)
+                    || incomingFileName.isEmpty()
+                    || incomingFileName.equals(".")
+                    || incomingFileName.equals("..");
+            if (isUnsafeFileName) {
+                throw new IOException("Unsafe file name: " + incomingFileName);
+            }
         }
         if (incomingFileSize < 0 || incomingFileSize > MAX_FILE_SIZE_IN_BYTES) {
             throw new IOException("Invalid file size: " + incomingFileSize);
@@ -162,8 +164,14 @@ public class Protocol {
     }
 
     public static FileInfo summarize(List<FileInfo> files) {
-        String name = files.get(0).fileName();
-        if (files.size() > 1) name += " dan " + (files.size() - 1) + " file lain";
+        String first = files.get(0).fileName();
+        String top = first.substring(0, first.indexOf('/') + 1);
+        String name;
+        if (!top.isEmpty() && files.stream().allMatch(file -> file.fileName().startsWith(top))) {
+            name = "Folder " + top.substring(0, top.length() - 1) + " (" + files.size() + " file)";
+        } else {
+            name = files.size() > 1 ? first + " dan " + (files.size() - 1) + " file lain" : first;
+        }
         return new FileInfo(name, files.stream().mapToLong(FileInfo::sizeInBytes).sum());
     }
 

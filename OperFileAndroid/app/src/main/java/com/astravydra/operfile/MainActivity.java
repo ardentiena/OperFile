@@ -41,6 +41,17 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
                 }
             });
 
+    private final ActivityResultLauncher<android.net.Uri> folderPicker =
+            registerForActivityResult(new ActivityResultContracts.OpenDocumentTree(), tree -> {
+                if (tree == null) return;
+                String manualIp = ipInput.getText().toString().trim();
+                for (LaptopStore.Laptop laptop : pairing.laptops()) {
+                    if (laptop.fingerprint().equals(selectedFingerprint)) {
+                        new Thread(() -> sender.sendFolder(tree, laptop, manualIp)).start();
+                    }
+                }
+            });
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -73,6 +84,10 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
                 new Thread(sender::cancel).start());
         findViewById(R.id.receiveCancelButton).setOnClickListener(view ->
                 ReceiverService.cancelTransfer());
+        findViewById(R.id.sendFolderButton).setOnClickListener(view -> chooseLaptop("Kirim ke", laptop -> {
+            selectedFingerprint = laptop.fingerprint();
+            folderPicker.launch(null);
+        }));
 
         java.util.List<String> permissions = new java.util.ArrayList<>();
         if (Build.VERSION.SDK_INT >= 33) permissions.add(Manifest.permission.POST_NOTIFICATIONS);

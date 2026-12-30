@@ -34,4 +34,17 @@ public class SaveLocation {
         if (DOCUMENTS.contains(extension)) return "documents";
         return "others";
     }
+
+    public Path newReceivedFolder(String name) throws IOException {
+        Path parent = Files.createDirectories(root.resolve("folders"));
+        Path target = parent.resolve(name);
+        for (int number = 1; number <= 1000; number++) {
+            try {
+                return Files.createDirectory(target);
+            } catch (FileAlreadyExistsException alreadyExists) {
+                target = parent.resolve(name + " (" + number + ")");
+            }
+        }
+        throw new IOException("Terlalu banyak folder bernama " + name);
+    }
 }

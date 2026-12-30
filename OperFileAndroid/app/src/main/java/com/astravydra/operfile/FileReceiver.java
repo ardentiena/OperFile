@@ -1,6 +1,7 @@
 package com.astravydra.operfile;
 
 import com.patrick.operfile.core.Protocol;
+import com.patrick.operfile.core.RelativePath;
 
 import android.content.*;
 import android.net.Uri;
@@ -109,18 +110,33 @@ public class FileReceiver implements Runnable {
             return;
         }
 
+        java.util.Map<String, String> folders = new java.util.HashMap<>();
         int saved = 0;
         isReceiving = true;
         try {
             for (Protocol.FileInfo fileInfo : files) {
                 listener.onStatus("Menerima " + fileInfo.fileName()
                         + " (" + (saved + 1) + "/" + files.size() + ")...");
+                String name = fileInfo.fileName();
+                StringBuilder subfolder = new StringBuilder();
+                if (name.contains("/")) {
+                    java.util.List<String> parts = RelativePath.parse(name);
+                    String top = folders.get(parts.get(0));
+                    if (top == null) {
+                        top = newFolderName(parts.get(0));
+                        folders.put(parts.get(0), top);
+                    }
+                    subfolder.append("/folders/").append(top);
+                    for (String part : parts.subList(1, parts.size() - 1)) subfolder.append('/').append(part);
+                    name = parts.get(parts.size() - 1);
+                }
                 Path temporaryFile = Protocol.receiveFileContent(input, output,
-                        context.getCacheDir().toPath(), fileInfo,
+                        context.getCacheDir().toPath(),
+                        new Protocol.FileInfo(name, fileInfo.sizeInBytes()),
                         listener::onProgress, () -> isCancelled);
                 listener.onProgress(-2);
                 try {
-                    saveToDownloads(temporaryFile);
+                    saveToDownloads(temporaryFile, subfolder.toString());
                 } finally {
                     Files.deleteIfExists(temporaryFile);
                 }
@@ -137,11 +153,23 @@ public class FileReceiver implements Runnable {
         }
     }
 
-    private void saveToDownloads(Path receivedFile) throws IOException {
+    private String newFolderName(String name) throws IOException {
+        File parent = new File(Environment.getExternalStoragePublicDirectory(
+                Environment.DIRECTORY_DOWNLOADS), "OperFile/folders");
+        String candidate = name;
+        for (int number = 1; number <= 1000; number++) {
+            if (!new File(parent, candidate).exists()) return candidate;
+            candidate = name + " (" + number + ")";
+        }
+        throw new IOException("Terlalu banyak folder bernama " + name);
+    }
+
+    private void saveToDownloads(Path receivedFile, String subfolder) throws IOException {
         ContentResolver resolver = context.getContentResolver();
         ContentValues details = new ContentValues();
         details.put(MediaStore.Downloads.DISPLAY_NAME, receivedFile.getFileName().toString());
         details.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/OperFile");
+        details.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/OperFile" + subfolder);
         details.put(MediaStore.Downloads.IS_PENDING, 1);
 
         Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, details);
@@ -158,6 +186,7 @@ public class FileReceiver implements Runnable {
         finished.put(MediaStore.Downloads.IS_PENDING, 0);
         resolver.update(uri, finished, null, null);
     }
+
     public void cancel() {
         isCancelled = true;
         SSLSocket socket = activeSocket;

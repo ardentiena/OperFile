@@ -1,11 +1,15 @@
 package com.astravydra.operfile;
 
+import static kotlinx.coroutines.flow.FlowKt.collect;
+
 import com.patrick.operfile.core.OutgoingFile;
 import com.patrick.operfile.core.Protocol;
+import com.patrick.operfile.core.RelativePath;
 
 import android.content.Context;
 import android.database.Cursor;
 import android.net.Uri;
+import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 
 import java.io.*;
@@ -35,24 +39,82 @@ public class FileSender {
         this.progress = progress;
     }
 
+    private interface Source {
+        void addTo(List<OutgoingFile> files, List<Path> copies) throws Exception;
+    }
+
     // 1. Salin file yang dipilih, kirim, lalu hapus salinannya
     public void send(List<Uri> uris, LaptopStore.Laptop laptop, String manualIp) {
+        deliver((files, copies) -> {
+            for (Uri uri : uris) {
+                if (isCancelled) throw new ErrorMessages.UserError("Dibatalkan");
+                files.add(describe(uri, copies));
+            }
+        }, laptop, manualIp);
+    }
+
+    public void sendFolder(Uri tree, LaptopStore.Laptop laptop, String manualIp) {
+        deliver((files, copies) -> {
+            String rootId = DocumentsContract.getTreeDocumentId(tree);
+            Uri root = DocumentsContract.buildDocumentUriUsingTree(tree, rootId);
+            collect(tree, rootId, describe(root, new ArrayList<>(), true), files, copies);
+            if (files.isEmpty()) throw new ErrorMessages.UserError("Folder kosong");
+        }, laptop, manualIp);
+    }
+
+    private void deliver(Source source, LaptopStore.Laptop laptop, String manualIp) {
         isCancelled = false;
         isStalled = false;
         List<OutgoingFile> files = new ArrayList<>();
         List<Path> copies = new ArrayList<>();
         try {
             progress.accept(-2);
-            for (Uri uri : uris) {
-                if (isCancelled) throw new ErrorMessages.UserError("Dibatalkan");
-                files.add(describe(uri, copies));
-            }
+            source.addTo(files, copies);
             transfer(files, laptop, manualIp);
         } catch (Exception e) {
             status.accept(isCancelled ? "Dibatalkan" : ErrorMessages.from(e));
         } finally {
             for (Path copy : copies) copy.toFile().delete();
             progress.accept(-1);
+        }
+    }
+
+    private void collect(Uri tree, String folderId, String prefix,
+                         List<OutgoingFile> files, List<Path> copies) throws Exception {
+        Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, folderId);
+        String[] columns = {DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE};
+        try (Cursor cursor = context.getContentResolver().query(children, columns, null, null, null)) {
+            if (cursor == null) throw new IOException("Folder tidak terbaca");
+            while (cursor.moveToNext()) {
+                if (isCancelled) throw new ErrorMessages.UserError("Dibatalkan");
+                String id = cursor.getString(0);
+                String path = prefix + "/" + cursor.getString(1);
+                if (DocumentsContract.Document.MIME_TYPE_DIR.equals(cursor.getString(2))) {
+                    collect(tree, id, path, files, copies);
+                    continue;
+                }
+                if (files.size() == 500) {
+                    throw new ErrorMessages.UserError("Maksimal 500 file per folder");
+                }
+                try {
+                    RelativePath.parse(path);
+                } catch (IOException e) {
+                    throw new ErrorMessages.UserError("Nama tidak didukung: " + path);
+                }
+                OutgoingFile file = describe(
+                        DocumentsContract.buildDocumentUriUsingTree(tree, id), copies);
+                files.add(new OutgoingFile(path, file.size(), file.content()));
+            }
+        }
+    }
+
+    private String describe(Uri folder, List<Path> unused, boolean isFolder) throws IOException {
+        try (Cursor cursor = context.getContentResolver().query(folder,
+                new String[]{DocumentsContract.Document.COLUMN_DISPLAY_NAME}, null, null, null)) {
+            if (cursor == null || !cursor.moveToFirst()) throw new IOException("Folder tidak terbaca");
+            return cursor.getString(0);
         }
     }
 
