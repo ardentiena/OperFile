@@ -1,5 +1,6 @@
 package org.astravydra.operfile.desktop;
 
+import com.patrick.operfile.core.OutgoingFile;
 import com.patrick.operfile.core.Protocol;
 
 import javax.net.ssl.SSLSocket;
@@ -7,6 +8,7 @@ import java.io.*;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
@@ -49,7 +51,9 @@ public class FileSender {
             Protocol.sendVersion(output, input);
 
             status.accept("Menunggu persetujuan " + device.name() + "...");
-            Protocol.sendBatchInfo(files, output);
+            List<OutgoingFile> outgoingFiles = new ArrayList<>();
+            for(Path file : files) outgoingFiles.add(OutgoingFile.of(file));
+            Protocol.sendBatchInfo(outgoingFiles, output);
             if (!input.readBoolean()) {
                 status.accept("Ditolak " + device.name());
                 return;
@@ -59,10 +63,10 @@ public class FileSender {
             isSending = true;
             socket.setSoLinger(true, 3);
             watch(socket);
-            for (Path file : files) {
+            for (OutgoingFile file : outgoingFiles) {
                 sentPercent = 0;
                 lastActivity = System.currentTimeMillis();
-                status.accept("Mengirim " + file.getFileName()
+                status.accept("Mengirim " + file.name()
                         + " (" + (sent + 1) + "/" + files.size() + ")...");
                 Protocol.sendFileContent(file, output, input, percent -> {
                     sentPercent = percent;
