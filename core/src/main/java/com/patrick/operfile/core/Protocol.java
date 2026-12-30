@@ -164,8 +164,14 @@ public class Protocol {
     }
 
     public static FileInfo summarize(List<FileInfo> files) {
-        String name = files.get(0).fileName();
-        if (files.size() > 1) name += " dan " + (files.size() - 1) + " file lain";
+        String first = files.get(0).fileName();
+        String top = first.substring(0, first.indexOf('/') + 1);
+        String name;
+        if (!top.isEmpty() && files.stream().allMatch(file -> file.fileName().startsWith(top))) {
+            name = "Folder " + top.substring(0, top.length() - 1) + " (" + files.size() + " file)";
+        } else {
+            name = files.size() > 1 ? first + " dan " + (files.size() - 1) + " file lain" : first;
+        }
         return new FileInfo(name, files.stream().mapToLong(FileInfo::sizeInBytes).sum());
     }
 
