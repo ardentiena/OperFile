@@ -2,16 +2,20 @@ package org.astravydra.operfile.desktop;
 
 import com.patrick.operfile.core.OutgoingFile;
 import com.patrick.operfile.core.Protocol;
+import com.patrick.operfile.core.RelativePath;
 
 import javax.net.ssl.SSLSocket;
 import java.io.*;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
+import java.util.stream.Stream;
 
 public class FileSender {
     private final Pairing pairing;
@@ -35,6 +39,16 @@ public class FileSender {
         isStalled = false;
         int sent = 0;
         progress.accept(-2);
+
+        List<OutgoingFile> batch;
+        try {
+            batch = collect(files);
+        } catch (Exception e) {
+            status.accept(ErrorMessages.from(e));
+            progress.accept(-1);
+            return;
+        }
+
         status.accept("Menghubungi " + device.name() + "...");
         try (SSLSocket socket = connect(device, manualIp)) {
             activeSocket = socket;
@@ -51,9 +65,7 @@ public class FileSender {
             Protocol.sendVersion(output, input);
 
             status.accept("Menunggu persetujuan " + device.name() + "...");
-            List<OutgoingFile> outgoingFiles = new ArrayList<>();
-            for(Path file : files) outgoingFiles.add(OutgoingFile.of(file));
-            Protocol.sendBatchInfo(outgoingFiles, output);
+            Protocol.sendBatchInfo(batch, output);
             if (!input.readBoolean()) {
                 status.accept("Ditolak " + device.name());
                 return;
@@ -63,11 +75,11 @@ public class FileSender {
             isSending = true;
             socket.setSoLinger(true, 3);
             watch(socket);
-            for (OutgoingFile file : outgoingFiles) {
+            for (OutgoingFile file : batch) {
                 sentPercent = 0;
                 lastActivity = System.currentTimeMillis();
                 status.accept("Mengirim " + file.name()
-                        + " (" + (sent + 1) + "/" + files.size() + ")...");
+                        + " (" + (sent + 1) + "/" + batch.size() + ")...");
                 Protocol.sendFileContent(file, output, input, percent -> {
                     sentPercent = percent;
                     progress.accept(percent);
@@ -78,12 +90,42 @@ public class FileSender {
         } catch (Exception e) {
             String reason = isCancelled ? "Dibatalkan."
                     : isStalled ? "Koneksi terputus." : ErrorMessages.from(e);
-            status.accept(reason + " " + sent + " dari " + files.size() + " file terkirim.");
+            status.accept(reason + " " + sent + " dari " + batch.size() + " file terkirim.");
         } finally {
             activeSocket = null;
             isSending = false;
             progress.accept(-1);
         }
+    }
+
+    private List<OutgoingFile> collect(List<Path> paths) throws IOException {
+        List<OutgoingFile> result = new ArrayList<>();
+        for (Path path : paths) {
+            if (!Files.isDirectory(path)) {
+                result.add(OutgoingFile.of(path));
+                continue;
+            }
+            Path parent = path.toAbsolutePath().getParent();
+            if (parent == null) throw new ErrorMessages.UserError("Pilih folder, bukan drive");
+            List<Path> inside;
+            try (Stream<Path> walk = Files.walk(path.toAbsolutePath())) {
+                inside = walk.filter(file -> Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)).toList();
+            }
+            for (Path file : inside) {
+                List<String> parts = new ArrayList<>();
+                parent.relativize(file).forEach(part -> parts.add(part.toString()));
+                String name = String.join("/", parts);
+                try {
+                    RelativePath.parse(name);
+                } catch (IOException e) {
+                    throw new ErrorMessages.UserError("Nama tidak didukung: " + name);
+                }
+                result.add(new OutgoingFile(name, Files.size(file), () -> Files.newInputStream(file)));
+            }
+        }
+        if (result.isEmpty()) throw new ErrorMessages.UserError("Folder kosong");
+        if (result.size() > 500) throw new ErrorMessages.UserError("Maksimal 500 file sekali kirim");
+        return result;
     }
 
     private SSLSocket connect(DeviceStore.Device device, String manualIp) throws IOException {
