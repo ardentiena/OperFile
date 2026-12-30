@@ -8,6 +8,12 @@ android {
         version = release(37)
     }
 
+    sourceSets {
+        getByName("main") {
+            java.directories.add("../../core/src/main/java")
+        }
+    }
+
     defaultConfig {
         applicationId = "com.astravydra.operfile"
         minSdk = 29

@@ -1,9 +1,9 @@
 package com.astravydra.operfile;
 
+import com.patrick.operfile.core.Protocol;
+
 import android.Manifest;
 import android.content.Intent;
-import android.content.pm.PackageManager;
-import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.widget.EditText;
@@ -20,10 +20,7 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
-
-import java.io.IOException;
 import java.util.*;
-import java.util.concurrent.CompletableFuture;
 
 public class MainActivity extends AppCompatActivity implements ReceiverService.Ui {
     private TextView statusText;

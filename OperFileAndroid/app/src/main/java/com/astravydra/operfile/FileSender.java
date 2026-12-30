@@ -1,5 +1,7 @@
 package com.astravydra.operfile;
 
+import com.patrick.operfile.core.Protocol;
+
 import android.content.Context;
 import android.database.Cursor;
 import android.net.Uri;
