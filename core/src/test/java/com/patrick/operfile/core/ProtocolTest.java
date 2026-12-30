@@ -37,7 +37,7 @@ class ProtocolTest {
 
     @Test
     void rejectsUnsafeNames() throws IOException {
-        for (String name : new String[]{"../a.txt", "folder/a.txt", "..", ".", ""}) {
+        for (String name : new String[]{"../a.txt", "folder/../a.txt", "/a.txt", "..", ".", ""}) {
             DataInputStream input = incoming(out -> {
                 out.writeUTF(name);
                 out.writeLong(1);

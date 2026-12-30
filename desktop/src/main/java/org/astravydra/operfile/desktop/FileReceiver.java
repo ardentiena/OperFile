@@ -2,12 +2,15 @@ package org.astravydra.operfile.desktop;
 
 import com.patrick.operfile.core.Announcer;
 import com.patrick.operfile.core.Protocol;
+import com.patrick.operfile.core.RelativePath;
 
 import javax.net.ssl.*;
 import java.io.*;
 import java.net.InetAddress;
 import java.nio.file.*;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Semaphore;
 
 public class FileReceiver implements Runnable {
@@ -116,14 +119,32 @@ public class FileReceiver implements Runnable {
             listener.onStatus("Ditolak");
             return;
         }
+        Map<String, Path> folders = new HashMap<>();
         int saved = 0;
         isReceiving = true;
         try {
             for (Protocol.FileInfo fileInfo : files) {
                 listener.onStatus("Menerima " + fileInfo.fileName()
                         + " (" + (saved + 1) + "/" + files.size() + ")...");
-                Protocol.receiveFileContent(input, output, saveLocation.folderFor(fileInfo.fileName()),
-                        fileInfo, listener::onProgress, () -> isCancelled);
+                String name = fileInfo.fileName();
+                Path folder;
+                if (name.contains("/")) {
+                    List<String> parts = RelativePath.parse(name);
+                    Path top = folders.get(parts.get(0));
+                    if (top == null) {
+                        top = saveLocation.newReceivedFolder(parts.get(0));
+                        folders.put(parts.get(0), top);
+                    }
+                    folder = top;
+                    for (String part : parts.subList(1, parts.size() - 1)) folder = folder.resolve(part);
+                    Files.createDirectories(folder);
+                    name = parts.get(parts.size() - 1);
+                } else {
+                    folder = saveLocation.folderFor(name);
+                }
+                Protocol.receiveFileContent(input, output, folder,
+                        new Protocol.FileInfo(name, fileInfo.sizeInBytes()),
+                        listener::onProgress, () -> isCancelled);
                 output.writeByte(Protocol.SAVED);
                 saved++;
             }

@@ -126,16 +126,18 @@ public class Protocol {
         String incomingFileName = networkInput.readUTF();
         long incomingFileSize = networkInput.readLong();
 
-        Path fileNameForPathCheck = Paths.get(incomingFileName).getFileName();
-
-        boolean isUnsafeFileName = fileNameForPathCheck == null
-                || !fileNameForPathCheck.toString().equals(incomingFileName)
-                || incomingFileName.isEmpty()
-                || incomingFileName.equals(".")
-                || incomingFileName.equals("..");
-
-        if (isUnsafeFileName) {
-            throw new IOException("Unsafe file name: " + incomingFileName);
+        if (incomingFileName.contains("/")) {
+            RelativePath.parse(incomingFileName);
+        } else {
+            Path fileNameForPathCheck = Paths.get(incomingFileName).getFileName();
+            boolean isUnsafeFileName = fileNameForPathCheck == null
+                    || !fileNameForPathCheck.toString().equals(incomingFileName)
+                    || incomingFileName.isEmpty()
+                    || incomingFileName.equals(".")
+                    || incomingFileName.equals("..");
+            if (isUnsafeFileName) {
+                throw new IOException("Unsafe file name: " + incomingFileName);
+            }
         }
         if (incomingFileSize < 0 || incomingFileSize > MAX_FILE_SIZE_IN_BYTES) {
             throw new IOException("Invalid file size: " + incomingFileSize);
