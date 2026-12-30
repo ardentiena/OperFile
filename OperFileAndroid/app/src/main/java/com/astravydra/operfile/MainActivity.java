@@ -28,7 +28,6 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
     private Pairing pairing;
     private FileSender sender;
     private String selectedFingerprint;
-    private ProgressBar progressBar;
     private AlertDialog approvalDialog;
 
     private final ActivityResultLauncher<String> filePicker =
@@ -56,8 +55,7 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
         statusText = findViewById(R.id.statusText);
         ipInput = findViewById(R.id.ipInput);
         pairing = new Pairing(this);
-        progressBar = findViewById(R.id.progressBar);
-        sender = new FileSender(this, pairing, this::onStatus, this::onProgress);
+        sender = new FileSender(this, pairing, this::onStatus, this::onSendProgress);
 
         if (savedInstanceState != null) selectedFingerprint = savedInstanceState.getString("selected");
 
@@ -71,10 +69,10 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
         findViewById(R.id.advancedButton).setOnClickListener(view -> ipInput.setVisibility(
                 ipInput.getVisibility() == android.view.View.GONE
                         ? android.view.View.VISIBLE : android.view.View.GONE));
-        findViewById(R.id.cancelButton).setOnClickListener(view -> new Thread(() -> {
-            sender.cancel();
-            ReceiverService.cancelTransfer();
-        }).start());
+        findViewById(R.id.sendCancelButton).setOnClickListener(view ->
+                new Thread(sender::cancel).start());
+        findViewById(R.id.receiveCancelButton).setOnClickListener(view ->
+                ReceiverService.cancelTransfer());
 
         java.util.List<String> permissions = new java.util.ArrayList<>();
         if (Build.VERSION.SDK_INT >= 33) permissions.add(Manifest.permission.POST_NOTIFICATIONS);
@@ -133,15 +131,23 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
 
     @Override
     public void onProgress(int percent) {
+        showProgress(percent, R.id.receiveProgressBox, R.id.receiveProgressBar);
+    }
+
+    private void onSendProgress(int percent) {
+        showProgress(percent, R.id.sendProgressBox, R.id.sendProgressBar);
+    }
+
+    private void showProgress(int percent, int boxId, int barId) {
         runOnUiThread(() -> {
-            progressBar.setVisibility(percent == -1 ? android.view.View.GONE : android.view.View.VISIBLE);
-            progressBar.setIndeterminate(percent == -2);
+            findViewById(boxId).setVisibility(percent == -1
+                    ? android.view.View.GONE : android.view.View.VISIBLE);
+            ProgressBar bar = findViewById(barId);
+            bar.setIndeterminate(percent == -2);
             if (percent >= 0) {
                 int shown = (int) Math.round(100 * Math.pow(percent / 100.0, 1.5));
-                progressBar.setProgress(shown, true);
+                bar.setProgress(shown, true);
             }
-            findViewById(R.id.cancelButton).setVisibility(percent == -1
-                    ? android.view.View.GONE : android.view.View.VISIBLE);
         });
     }
 
