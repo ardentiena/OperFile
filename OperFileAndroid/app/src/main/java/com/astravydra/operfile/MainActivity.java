@@ -1,0 +1,238 @@
+package com.astravydra.operfile;
+
+import android.Manifest;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.widget.EditText;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.appcompat.app.AlertDialog;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
+
+import java.io.IOException;
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+
+public class MainActivity extends AppCompatActivity implements ReceiverService.Ui {
+    private TextView statusText;
+    private EditText ipInput;
+    private Pairing pairing;
+    private FileSender sender;
+    private String selectedFingerprint;
+    private ProgressBar progressBar;
+    private AlertDialog approvalDialog;
+
+    private final ActivityResultLauncher<String> filePicker =
+            registerForActivityResult(new ActivityResultContracts.GetMultipleContents(), uris -> {
+                if (uris.isEmpty()) return;
+                String manualIp = ipInput.getText().toString().trim();
+                for (LaptopStore.Laptop laptop : pairing.laptops()) {
+                    if (laptop.fingerprint().equals(selectedFingerprint)) {
+                        new Thread(() -> sender.send(uris, laptop, manualIp)).start();
+                    }
+                }
+            });
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        WindowCompat.enableEdgeToEdge(getWindow());
+        setContentView(R.layout.activity_main);
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.main), (view, insets) -> {
+            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            return insets;
+        });
+
+        statusText = findViewById(R.id.statusText);
+        ipInput = findViewById(R.id.ipInput);
+        pairing = new Pairing(this);
+        progressBar = findViewById(R.id.progressBar);
+        sender = new FileSender(this, pairing, this::onStatus, this::onProgress);
+
+        if (savedInstanceState != null) selectedFingerprint = savedInstanceState.getString("selected");
+
+        findViewById(R.id.scanButton).setOnClickListener(view -> scanQr());
+        findViewById(R.id.sendButton).setOnClickListener(view -> chooseLaptop("Kirim ke", laptop -> {
+            selectedFingerprint = laptop.fingerprint();
+            filePicker.launch("*/*");
+        }));
+        findViewById(R.id.laptopsButton).setOnClickListener(view ->
+                chooseLaptop("Laptop tersimpan", this::showLaptopActions));
+        findViewById(R.id.advancedButton).setOnClickListener(view -> ipInput.setVisibility(
+                ipInput.getVisibility() == android.view.View.GONE
+                        ? android.view.View.VISIBLE : android.view.View.GONE));
+        findViewById(R.id.cancelButton).setOnClickListener(view -> new Thread(() -> {
+            sender.cancel();
+            ReceiverService.cancelTransfer();
+        }).start());
+
+        java.util.List<String> permissions = new java.util.ArrayList<>();
+        if (Build.VERSION.SDK_INT >= 33) permissions.add(Manifest.permission.POST_NOTIFICATIONS);
+        if (Build.VERSION.SDK_INT >= 37) permissions.add(Manifest.permission.ACCESS_LOCAL_NETWORK);
+        if (!permissions.isEmpty()) requestPermissions(permissions.toArray(new String[0]), 1);
+
+        findViewById(R.id.receiveButton).setOnClickListener(view -> {
+            Intent service = new Intent(this, ReceiverService.class);
+            if (ReceiverService.isRunning()) stopService(service);
+            else startForegroundService(service);
+        });
+        if (savedInstanceState == null) {
+            startForegroundService(new Intent(this, ReceiverService.class));
+        }
+    }
+
+    @Override
+    public void onStatus(String message) {
+        runOnUiThread(() -> statusText.setText(message));
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        ReceiverService.attach(this);
+    }
+
+    @Override
+    protected void onStop() {
+        if(approvalDialog != null) approvalDialog.dismiss();
+        ReceiverService.detach();
+        super.onStop();
+    }
+
+    @Override
+    public void onRunningChanged(boolean isRunning) {
+        runOnUiThread(() -> ((android.widget.Button) findViewById(R.id.receiveButton))
+                .setText(isRunning ? "Matikan Penerimaan" : "Nyalakan Penerimaan"));
+    }
+
+    @Override
+    public void onApproval(String id, String description) {
+        runOnUiThread(() -> {
+            if (approvalDialog != null) approvalDialog.dismiss();
+            approvalDialog = null;
+            if (id == null || isDestroyed()) return;
+            approvalDialog = new AlertDialog.Builder(this)
+                    .setTitle("Terima file?")
+                    .setMessage(description)
+                    .setPositiveButton("Terima", (dialog, which) -> ReceiverService.answer(id, true))
+                    .setNegativeButton("Tolak", (dialog, which) -> ReceiverService.answer(id, false))
+                    .setCancelable(false)
+                    .show();
+        });
+    }
+
+    @Override
+    public void onProgress(int percent) {
+        runOnUiThread(() -> {
+            progressBar.setVisibility(percent == -1 ? android.view.View.GONE : android.view.View.VISIBLE);
+            progressBar.setIndeterminate(percent == -2);
+            if (percent >= 0) {
+                int shown = (int) Math.round(100 * Math.pow(percent / 100.0, 1.5));
+                progressBar.setProgress(shown, true);
+            }
+            findViewById(R.id.cancelButton).setVisibility(percent == -1
+                    ? android.view.View.GONE : android.view.View.VISIBLE);
+        });
+    }
+
+    private void scanQr() {
+        GmsBarcodeScanning.getClient(this).startScan()
+                .addOnSuccessListener(barcode -> {
+                    String[] parts = pairing.parseQr(barcode.getRawValue());
+                    if (parts == null) {
+                        onStatus("Bukan QR OperFile");
+                        return;
+                    }
+                    new Thread(() -> confirmPairing(parts)).start();
+                })
+                .addOnFailureListener(e -> onStatus(ErrorMessages.from(e)));
+    }
+
+    private void confirmPairing(String[] parts) {
+        runOnUiThread(() -> setPairingBusy(true));
+        onStatus("Sedang pairing, jangan tutup QR di laptop...");
+        try {
+            String ip = pairing.pair(parts[1], parts[2], parts[3].split(","));
+            onStatus(ip == null ? "Pairing belum terkonfirmasi, coba scan lagi" : "Pairing berhasil");
+        } catch (Protocol.VersionMismatchException e) {
+            onStatus(ErrorMessages.from(e));
+        } finally {
+            runOnUiThread(() -> setPairingBusy(false));
+        }
+    }
+
+    private void setPairingBusy(boolean isBusy) {
+        int visibility = isBusy ? android.view.View.VISIBLE : android.view.View.GONE;
+        findViewById(R.id.pairingSpinner).setVisibility(visibility);
+        findViewById(R.id.pairingText).setVisibility(visibility);
+        findViewById(R.id.scanButton).setEnabled(!isBusy);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putString("selected", selectedFingerprint);
+    }
+
+    private void chooseLaptop(String title, java.util.function.Consumer<LaptopStore.Laptop> onChosen) {
+        List<LaptopStore.Laptop> laptops = pairing.laptops();
+        if (laptops.isEmpty()) {
+            onStatus("Belum ada laptop. Scan QR dulu.");
+            return;
+        }
+        String[] names = laptops.stream().map(LaptopStore.Laptop::name).toArray(String[]::new);
+        new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setItems(names, (dialog, index) -> onChosen.accept(laptops.get(index)))
+                .show();
+    }
+
+    private void showLaptopActions(LaptopStore.Laptop laptop) {
+        new AlertDialog.Builder(this)
+                .setTitle(laptop.name())
+                .setPositiveButton("Ubah Nama", (dialog, which) -> showRename(laptop))
+                .setNegativeButton("Hapus", (dialog, which) -> new AlertDialog.Builder(this)
+                        .setMessage("Hapus " + laptop.name() + "?")
+                        .setPositiveButton("Hapus", (confirm, button) -> {
+                            pairing.remove(laptop.fingerprint());
+                            onStatus("Dihapus: " + laptop.name());
+                        })
+                        .setNegativeButton("Batal", null)
+                        .show())
+                .setNeutralButton("Batal", null)
+                .show();
+    }
+
+    private void showRename(LaptopStore.Laptop laptop) {
+        EditText nameInput = new EditText(this);
+        nameInput.setSingleLine();
+        nameInput.setText(laptop.name());
+        new AlertDialog.Builder(this)
+                .setTitle("Nama baru")
+                .setView(nameInput)
+                .setPositiveButton("Simpan", (dialog, which) -> {
+                    String newName = nameInput.getText().toString().trim();
+                    if (newName.isEmpty()) {
+                        onStatus("Nama tidak boleh kosong");
+                        return;
+                    }
+                    pairing.rename(laptop.fingerprint(), newName);
+                    onStatus("Nama diubah: " + newName);
+                })
+                .setNegativeButton("Batal", null)
+                .show();
+    }
+}

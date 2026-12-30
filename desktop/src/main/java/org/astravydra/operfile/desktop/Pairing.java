@@ -1,0 +1,148 @@
+package org.astravydra.operfile.desktop;
+
+import javax.net.ssl.*;
+import java.io.*;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.NetworkInterface;
+import java.net.SocketException;
+import java.nio.file.*;
+import java.security.*;
+import java.security.cert.Certificate;
+import java.security.cert.CertificateException;
+import java.security.cert.X509Certificate;
+import java.util.*;
+
+public class Pairing {
+    private final Path folder = Paths.get(System.getProperty("user.home"), ".operfile");
+    private final DeviceStore store = new DeviceStore(folder.resolve("devices.properties"));
+    private String token;
+
+    public synchronized String newQrContent() throws Exception {
+        String password = password();
+        String fingerprint = fingerprintOf(loadKeyStore(password).getCertificate("operfile"));
+        byte[] randomBytes = new byte[16];
+        new SecureRandom().nextBytes(randomBytes);
+        token = HexFormat.of().withUpperCase().formatHex(randomBytes);
+        System.out.println("Alamat di QR: [" + localAddresses() + "]");
+        return "OPERFILE1|" + fingerprint + "|" + token + "|" + localAddresses();
+    }
+
+    private String localAddresses() throws SocketException {
+        List<String> addresses = new ArrayList<>();
+        for (NetworkInterface network : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+            if (!network.isUp() || network.isLoopback()) continue;
+            for (InetAddress address : Collections.list(network.getInetAddresses())) {
+                if (address instanceof Inet4Address && address.isSiteLocalAddress()) {
+                    addresses.add(address.getHostAddress());
+                }
+            }
+        }
+        return String.join(",", addresses);
+    }
+
+    public synchronized void cancelToken() {
+        token = null;
+    }
+
+    public synchronized boolean confirm(String receivedToken, DeviceStore.Device device) throws IOException {
+        if (token == null || !token.equals(receivedToken)) return false;
+        String name = store.find(device.fingerprint()).map(DeviceStore.Device::name)
+                .orElse(device.name() + " (" + device.fingerprint().substring(0, 6) + ")");
+        store.save(new DeviceStore.Device(device.fingerprint(), name, device.lastAddress()));
+        token = null;
+        return true;
+    }
+
+    public synchronized void rename(String fingerprint, String newName) throws IOException {
+        Optional<DeviceStore.Device> saved = store.find(fingerprint);
+        if (saved.isPresent()) {
+            store.save(new DeviceStore.Device(fingerprint, newName, saved.get().lastAddress()));
+        }
+    }
+
+    public boolean isPaired(String fingerprint) throws IOException {
+        return store.find(fingerprint).isPresent();
+    }
+
+    public synchronized void updateAddress(String fingerprint, String address) throws IOException {
+        Optional<DeviceStore.Device> saved = store.find(fingerprint);
+        if (saved.isPresent()) {
+            store.save(new DeviceStore.Device(fingerprint, saved.get().name(), address));
+        }
+    }
+
+    public SSLServerSocket createServerSocket(int port) throws Exception {
+        SSLServerSocket server = (SSLServerSocket) createContext(null)
+                .getServerSocketFactory().createServerSocket(port);
+        server.setNeedClientAuth(true);
+        return server;
+    }
+
+    public SSLSocket createSocket(String fingerprint) throws Exception {
+        return (SSLSocket) createContext(fingerprint).getSocketFactory().createSocket();
+    }
+
+    public static String fingerprintOf(Certificate certificate) throws CertificateException {
+        try {
+            byte[] hash = MessageDigest.getInstance("SHA-256").digest(certificate.getEncoded());
+            return HexFormat.of().withUpperCase().formatHex(hash);
+        } catch (NoSuchAlgorithmException e) {
+            throw new CertificateException(e);
+        }
+    }
+
+    private String password() {
+        String password = System.getenv("OPERFILE_KEY_PASSWORD");
+        if (password == null) throw new IllegalStateException("OPERFILE_KEY_PASSWORD belum diisi");
+        return password;
+    }
+
+    private KeyStore loadKeyStore(String password) throws Exception {
+        KeyStore keyStore = KeyStore.getInstance("PKCS12");
+        try (InputStream input = Files.newInputStream(folder.resolve("laptop.p12"))) {
+            keyStore.load(input, password.toCharArray());
+        }
+        return keyStore;
+    }
+
+    private SSLContext createContext(String expected) throws Exception {
+        String password = password();
+        KeyManagerFactory keys = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+        keys.init(loadKeyStore(password), password.toCharArray());
+
+        X509TrustManager trust = new X509TrustManager() {
+            @Override
+            public void checkServerTrusted(X509Certificate[] chain, String type) throws CertificateException {
+                String actual = fingerprintOf(chain[0]);
+                try {
+                    if (!actual.equals(expected) || !isPaired(actual)) {
+                        throw new CertificateException("Bukan perangkat yang dipilih");
+                    }
+                } catch (IOException e) {
+                    throw new CertificateException(e);
+                }
+            }
+            @Override
+            public void checkClientTrusted(X509Certificate[] chain, String type) {
+                // diperiksa FileReceiver setelah handshake, supaya HP baru bisa pairing
+            }
+            @Override
+            public X509Certificate[] getAcceptedIssuers() {
+                return new X509Certificate[0];
+            }
+        };
+
+        SSLContext context = SSLContext.getInstance("TLS");
+        context.init(keys.getKeyManagers(), new TrustManager[]{trust}, null);
+        return context;
+    }
+
+    public List<DeviceStore.Device> devices() throws IOException {
+        return store.list();
+    }
+
+    public void remove(String fingerprint) throws IOException {
+        store.remove(fingerprint);
+    }
+}

@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/main"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:gravity="center">
+
+    <TextView android:id="@+id/statusText"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:gravity="center" android:text="Menyiapkan..." />
+    <ProgressBar
+        android:id="@+id/pairingSpinner"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/pairingText"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Sedang pairing, jangan tutup QR di laptop..."
+        android:visibility="gone" />
+    <ProgressBar
+        android:id="@+id/progressBar"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="240dp"
+        android:layout_height="wrap_content"
+        android:max="100"
+        android:visibility="gone" />
+    <Button
+        android:id="@+id/cancelButton"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Batal"
+        android:visibility="gone" />
+    <Button
+        android:id="@+id/receiveButton"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Nyalakan Penerimaan" />
+    <Button android:id="@+id/sendButton"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="Kirim File" />
+    <Button android:id="@+id/laptopsButton"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="Laptop Tersimpan" />
+    <Button android:id="@+id/scanButton"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="Scan QR Laptop" />
+    <Button android:id="@+id/advancedButton"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="Lanjutan" />
+    <EditText android:id="@+id/ipInput"
+        android:layout_width="240dp" android:layout_height="wrap_content"
+        android:hint="IP manual (opsional)" android:visibility="gone" />
+</LinearLayout>
