@@ -13,7 +13,7 @@ public class Protocol {
     public static final long MAX_FILE_SIZE_IN_BYTES = 4L * 1024 * 1024 * 1024; // 4 GiB
     public static final byte SAVED = 1;
     public static final byte CANCELLED = 2;
-    public static final int VERSION = 1;
+    public static final int VERSION = 2;
 
     public record FileInfo(String fileName, long sizeInBytes) {}
 
