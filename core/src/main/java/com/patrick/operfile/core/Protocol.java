@@ -17,9 +17,9 @@ public class Protocol {
 
     public record FileInfo(String fileName, long sizeInBytes) {}
 
-    public static void sendFileInfo(Path fileToSend, DataOutputStream networkOutput) throws IOException {
-        networkOutput.writeUTF(fileToSend.getFileName().toString());
-        networkOutput.writeLong(Files.size(fileToSend));
+    public static void sendFileInfo(OutgoingFile file, DataOutputStream networkOutput) throws IOException {
+        networkOutput.writeUTF(file.name());
+        networkOutput.writeLong(file.size());
         networkOutput.flush();
     }
 
@@ -29,7 +29,7 @@ public class Protocol {
         }
     }
 
-    public static void sendFileContent(Path file, DataOutputStream output, DataInputStream input,
+    public static void sendFileContent(OutgoingFile file, DataOutputStream output, DataInputStream input,
                                        IntConsumer onProgress, BooleanSupplier isCancelRequested) throws IOException {
         CompletableFuture<Byte> reply = new CompletableFuture<>();
         Thread replyListener = new Thread(() -> {
@@ -42,11 +42,11 @@ public class Protocol {
         replyListener.setDaemon(true);
         replyListener.start();
 
-        long size = Files.size(file);
+        long size = file.size();
         long remaining = size;
         int lastPercent = -1;
         byte[] buffer = new byte[64 * 1024];
-        try (InputStream fileInput = Files.newInputStream(file)) {
+        try (InputStream fileInput = file.content().open()) {
             while (remaining > 0 && !isCancelRequested.getAsBoolean() && !reply.isDone()) {
                 int count = fileInput.read(buffer, 0, (int) Math.min(buffer.length, remaining));
                 if (count == -1) throw new EOFException("File berubah saat dikirim");
@@ -144,9 +144,9 @@ public class Protocol {
         return new FileInfo(incomingFileName, incomingFileSize);
     }
 
-    public static void sendBatchInfo(List<Path> files, DataOutputStream output) throws IOException {
+    public static void sendBatchInfo(List<OutgoingFile> files, DataOutputStream output) throws IOException {
         output.writeUTF("FILES|" + files.size());
-        for (Path file : files) sendFileInfo(file, output);
+        for (OutgoingFile file : files) sendFileInfo(file, output);
         output.flush();
     }
 

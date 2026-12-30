@@ -5,9 +5,6 @@ import com.patrick.operfile.core.Protocol;
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.common.BitMatrix;
 import com.google.zxing.qrcode.QRCodeWriter;
-import javafx.animation.KeyFrame;
-import javafx.animation.KeyValue;
-import javafx.animation.Timeline;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
@@ -21,12 +18,9 @@ import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import java.io.File;
 import java.io.IOException;
-import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import javafx.stage.DirectoryChooser;
-import javafx.util.Duration;
-import javax.net.ssl.SSLSocket;
 import javafx.scene.input.TransferMode;
 import javafx.scene.layout.Region;
 
@@ -36,13 +30,11 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
     private final Pairing pairing = new Pairing();
     private final SaveLocation saveLocation = new SaveLocation();
     private final ListView<DeviceStore.Device> deviceList = new ListView<>();
-    private final ProgressBar progressBar = new ProgressBar(0);
-    private final FileSender sender = new FileSender(pairing, this::onStatus, this::onProgress);
+    private final TransferProgress sendProgress = new TransferProgress("Mengirim", this::cancelSend);
+    private final TransferProgress receiveProgress = new TransferProgress("Menerima", this::cancelReceive);
+    private final FileSender sender = new FileSender(pairing, this::onStatus, sendProgress::show);
     private Alert qrDialog;
-    private Timeline progressAnimation;
     private FileReceiver fileReceiver;
-    private volatile SSLSocket activeSocket;
-    private volatile boolean isCancelled;
 
     @Override
     public void start(Stage stage) {
@@ -90,20 +82,9 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
         phoneIpField.setPromptText("IP manual (opsional)");
         TitledPane advanced = new TitledPane("Lanjutan", phoneIpField);
         advanced.setExpanded(false);
-
-        progressBar.setVisible(false);
-        progressBar.setMaxWidth(Double.MAX_VALUE);
-
-        Button cancelButton = new Button("Batal");
-        cancelButton.visibleProperty().bind(progressBar.visibleProperty());
-        cancelButton.setOnAction(event -> startBackground(() -> {
-            sender.cancel();
-            if (fileReceiver != null) fileReceiver.cancel();
-        }));
-
         statusLabel.setWrapText(true);
 
-        VBox layout = new VBox(10, statusLabel, progressBar, cancelButton, deviceList, sendButton, renameButton, removeButton,
+        VBox layout = new VBox(10, statusLabel, sendProgress, receiveProgress, deviceList, sendButton, renameButton, removeButton,
                 qrButton, folderLabel, folderButton, advanced);
         enableDragAndDrop(layout);
         layout.setPadding(new Insets(20));
@@ -166,20 +147,15 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
 
     @Override
     public void onProgress(int percent) {
-        Platform.runLater(() -> {
-            if (progressAnimation != null) progressAnimation.stop();
-            progressBar.setVisible(percent != -1);
+        receiveProgress.show(percent);
+    }
 
-            double target = percent == -2 ? ProgressBar.INDETERMINATE_PROGRESS
-                    : Math.pow(Math.max(percent, 0) / 100.0, 1.5);
-            if (percent < 0 || target < progressBar.getProgress()) {
-                progressBar.setProgress(target);
-                return;
-            }
-            progressAnimation = new Timeline(new KeyFrame(Duration.millis(200),
-                    new KeyValue(progressBar.progressProperty(), target)));
-            progressAnimation.play();
-        });
+    private void cancelSend() {
+        sender.cancel();
+    }
+
+    private void cancelReceive() {
+        if (fileReceiver != null) fileReceiver.cancel();
     }
 
     @Override

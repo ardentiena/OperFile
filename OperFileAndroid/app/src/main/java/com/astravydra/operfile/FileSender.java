@@ -1,5 +1,8 @@
 package com.astravydra.operfile;
 
+import com.patrick.operfile.core.OutgoingFile;
+import com.patrick.operfile.core.Protocol;
+
 import android.content.Context;
 import android.database.Cursor;
 import android.net.Uri;
@@ -36,30 +39,50 @@ public class FileSender {
     public void send(List<Uri> uris, LaptopStore.Laptop laptop, String manualIp) {
         isCancelled = false;
         isStalled = false;
-        List<Path> files = new ArrayList<>();
+        List<OutgoingFile> files = new ArrayList<>();
+        List<Path> copies = new ArrayList<>();
         try {
             progress.accept(-2);
-            Path outgoing = context.getCacheDir().toPath().resolve("outgoing");
             for (Uri uri : uris) {
                 if (isCancelled) throw new ErrorMessages.UserError("Dibatalkan");
-                Path folder = Files.createDirectories(outgoing.resolve(String.valueOf(files.size())));
-                Path file = folder.resolve(readDisplayName(uri));
-                files.add(file);
-                try (InputStream picked = context.getContentResolver().openInputStream(uri)) {
-                    Files.copy(picked, file, StandardCopyOption.REPLACE_EXISTING);
-                }
+                files.add(describe(uri, copies));
             }
             transfer(files, laptop, manualIp);
         } catch (Exception e) {
             status.accept(isCancelled ? "Dibatalkan" : ErrorMessages.from(e));
         } finally {
-            for (Path file : files) file.toFile().delete();
+            for (Path copy : copies) copy.toFile().delete();
             progress.accept(-1);
         }
     }
 
+    private OutgoingFile describe(Uri uri, List<Path> copies) throws IOException {
+        String name;
+        long size;
+        try (Cursor cursor = context.getContentResolver().query(uri,
+                new String[]{OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE}, null, null, null)) {
+            if (cursor == null || !cursor.moveToFirst()) throw new IOException("Nama file tidak terbaca");
+            name = Paths.get(cursor.getString(0)).getFileName().toString();
+            size = cursor.isNull(1) ? -1 : cursor.getLong(1);
+        }
+        if (size >= 0) return new OutgoingFile(name, size, () -> open(uri));
+
+        Path copy = Files.createTempFile(context.getCacheDir().toPath(), "outgoing-", ".tmp");
+        copies.add(copy);
+        try (InputStream picked = open(uri)) {
+            Files.copy(picked, copy, StandardCopyOption.REPLACE_EXISTING);
+        }
+        return new OutgoingFile(name, Files.size(copy), () -> Files.newInputStream(copy));
+    }
+
+    private InputStream open(Uri uri) throws IOException {
+        InputStream stream = context.getContentResolver().openInputStream(uri);
+        if (stream == null) throw new IOException("File tidak bisa dibuka");
+        return stream;
+    }
+
     // 2. Kirim lewat jaringan
-    private void transfer(List<Path> files, LaptopStore.Laptop laptop, String manualIp) {
+    private void transfer(List<OutgoingFile> files, LaptopStore.Laptop laptop, String manualIp) {
         int sent = 0;
         status.accept("Menghubungi " + laptop.name() + "...");
         try (SSLSocket socket = connect(laptop, manualIp)) {
@@ -94,10 +117,10 @@ public class FileSender {
             isSending = true;
             socket.setSoLinger(true, 3);
             watch(socket);
-            for (Path file : files) {
+            for (OutgoingFile file : files) {
                 sentPercent = 0;
                 lastActivity = System.currentTimeMillis();
-                status.accept("Mengirim " + file.getFileName()
+                status.accept("Mengirim " + file.name()
                         + " (" + (sent + 1) + "/" + files.size() + ")...");
                 Protocol.sendFileContent(file, output, input, percent -> {
                     sentPercent = percent;
@@ -173,14 +196,6 @@ public class FileSender {
         } catch (Exception e) {
             android.util.Log.w("OperFile", "Gagal menyambung ke " + ip, e);
             return null;
-        }
-    }
-
-    private String readDisplayName(Uri uri) throws IOException {
-        try (Cursor cursor = context.getContentResolver().query(
-                uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
-            if (cursor == null || !cursor.moveToFirst()) throw new IOException("Nama file tidak terbaca");
-            return Paths.get(cursor.getString(0)).getFileName().toString();
         }
     }
 }
