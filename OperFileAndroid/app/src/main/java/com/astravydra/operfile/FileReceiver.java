@@ -9,7 +9,7 @@ import android.provider.MediaStore;
 
 import java.io.*;
 import java.nio.file.*;
-import java.util.List;
+import java.util.concurrent.Semaphore;
 
 import javax.net.ssl.*;
 
@@ -28,6 +28,8 @@ public class FileReceiver implements Runnable {
     private volatile SSLSocket activeSocket;
     private volatile boolean isCancelled;
     private volatile boolean isReceiving;
+    private final Semaphore slots = new Semaphore(8);
+    private final Object turn = new Object();
 
     public FileReceiver(Context context, Pairing pairing, Listener listener) {
         this.context = context.getApplicationContext();
@@ -45,12 +47,30 @@ public class FileReceiver implements Runnable {
             new Thread(new PhoneAnnouncer(openedServer)).start();
 
             while (!openedServer.isClosed()) {
-                try (SSLSocket sender = (SSLSocket) openedServer.accept()) {
-                    isCancelled = false;
-                    activeSocket = sender;
+                SSLSocket sender = (SSLSocket) openedServer.accept();
+                if (!slots.tryAcquire()) {
+                    sender.close();
+                    continue;
+                }
+                new Thread(() -> serve(sender)).start();
+            }
+        } catch (Exception e) {
+            if (!isStopped) listener.onStatus(ErrorMessages.from(e));
+        }
+    }
+
+    private void serve(SSLSocket sender) {
+        try (sender) {
+            sender.setSoTimeout(10_000);
+            sender.startHandshake();
+            synchronized (turn) {
+                if (isStopped) return;
+                isCancelled = false;
+                activeSocket = sender;
+                try {
                     handle(sender);
                 } catch (Exception e) {
-                    if (!openedServer.isClosed()) {
+                    if (!isStopped) {
                         listener.onStatus(isCancelled ? "Dibatalkan" : ErrorMessages.from(e));
                     }
                 } finally {
@@ -58,7 +78,9 @@ public class FileReceiver implements Runnable {
                 }
             }
         } catch (Exception e) {
-            listener.onStatus(ErrorMessages.from(e));
+            if (!isStopped) listener.onStatus(ErrorMessages.from(e));
+        } finally {
+            slots.release();
         }
     }
 
