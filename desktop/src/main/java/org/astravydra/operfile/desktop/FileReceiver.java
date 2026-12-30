@@ -8,6 +8,7 @@ import java.io.*;
 import java.net.InetAddress;
 import java.nio.file.*;
 import java.util.List;
+import java.util.concurrent.Semaphore;
 
 public class FileReceiver implements Runnable {
     public interface Listener {
@@ -23,6 +24,8 @@ public class FileReceiver implements Runnable {
     private volatile SSLSocket activeSocket;
     private volatile boolean isCancelled;
     private volatile boolean isReceiving;
+    private final Semaphore slots = new Semaphore(8);
+    private final Object turn = new Object();
 
     public FileReceiver(Pairing pairing, SaveLocation saveLocation, Listener listener) {
         this.pairing = pairing;
@@ -39,9 +42,28 @@ public class FileReceiver implements Runnable {
             listener.onStatus("Siap menerima file");
 
             while (true) {
-                try (SSLSocket sender = (SSLSocket) server.accept()) {
-                    isCancelled = false;
-                    activeSocket = sender;
+                SSLSocket sender = (SSLSocket) server.accept();
+                if (!slots.tryAcquire()) {
+                    sender.close();
+                    continue;
+                }
+                Thread worker = new Thread(() -> serve(sender));
+                worker.setDaemon(true);
+                worker.start();
+            }
+        } catch (Exception e) {
+            listener.onStatus(ErrorMessages.from(e));
+        }
+    }
+
+    private void serve(SSLSocket sender) {
+        try (sender) {
+            sender.setSoTimeout(10_000);
+            sender.startHandshake();
+            synchronized (turn) {
+                isCancelled = false;
+                activeSocket = sender;
+                try {
                     handle(sender);
                 } catch (Exception e) {
                     listener.onStatus(isCancelled ? "Dibatalkan" : ErrorMessages.from(e));
@@ -51,6 +73,8 @@ public class FileReceiver implements Runnable {
             }
         } catch (Exception e) {
             listener.onStatus(ErrorMessages.from(e));
+        } finally {
+            slots.release();
         }
     }
 
