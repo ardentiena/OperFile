@@ -114,8 +114,15 @@ public class FileReceiver implements Runnable {
         pairing.updateAddress(fingerprint, sender.getInetAddress().getHostAddress());
 
         List<Protocol.FileInfo> files = Protocol.readBatchInfo(input);
-        boolean isAccepted = listener.confirmFile(Protocol.summarize(files));
-        output.writeBoolean(isAccepted);
+        Protocol.FileInfo summary = Protocol.summarize(files);
+        Path root = Files.createDirectories(saveLocation.root());
+        if (summary.sizeInBytes() > Files.getFileStore(root).getUsableSpace()) {
+            Protocol.sendAnswer(Protocol.Answer.NO_SPACE, output);
+            listener.onStatus("Ditolak. Ruang penyimpanan tidak cukup");
+            return;
+        }
+        boolean isAccepted = listener.confirmFile(summary);
+        Protocol.sendAnswer(isAccepted ? Protocol.Answer.ACCEPTED : Protocol.Answer.REJECTED, output);
         if (!isAccepted) {
             listener.onStatus("Ditolak");
             return;
