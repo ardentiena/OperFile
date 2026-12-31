@@ -20,16 +20,24 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
+import com.patrick.operfile.core.TransferRate;
+
 import java.util.*;
 
 public class MainActivity extends AppCompatActivity implements ReceiverService.Ui {
+    private static class Meter {
+        long size;
+        TransferRate rate = new TransferRate();
+    }
+
     private TextView statusText;
     private EditText ipInput;
     private Pairing pairing;
     private FileSender sender;
     private String selectedFingerprint;
     private AlertDialog approvalDialog;
-
+    private final Meter sendMeter = new Meter();
+    private final Meter receiveMeter = new Meter();
     private final ActivityResultLauncher<String> filePicker =
             registerForActivityResult(new ActivityResultContracts.GetMultipleContents(), uris -> {
                 if (uris.isEmpty()) return;
@@ -40,7 +48,6 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
                     }
                 }
             });
-
     private final ActivityResultLauncher<android.net.Uri> folderPicker =
             registerForActivityResult(new ActivityResultContracts.OpenDocumentTree(), tree -> {
                 if (tree == null) return;
@@ -51,6 +58,31 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
                     }
                 }
             });
+
+    @Override
+    public void onFileStarted(long size) {
+        startMeter(receiveMeter, size, R.id.receiveRateText);
+    }
+
+    private void onSendFileStarted(long size) {
+        startMeter(sendMeter, size, R.id.sendRateText);
+    }
+
+    private void startMeter(Meter meter, long size, int textId) {
+        runOnUiThread(() -> {
+            meter.size = size;
+            meter.rate = new TransferRate();
+            ((android.widget.TextView) findViewById(textId)).setText("");
+        });
+    }
+
+    private void showRate(int percent, Meter meter, int textId) {
+        runOnUiThread(() -> {
+            if (percent < 0 || meter.size <= 0) return;
+            meter.rate.add(meter.size / 100 * percent, android.os.SystemClock.elapsedRealtime());
+            ((android.widget.TextView) findViewById(textId)).setText(meter.rate.describe(meter.size));
+        });
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -66,7 +98,13 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
         statusText = findViewById(R.id.statusText);
         ipInput = findViewById(R.id.ipInput);
         pairing = new Pairing(this);
-        sender = new FileSender(this, pairing, this::onStatus, this::onSendProgress);
+        sender = new FileSender(
+                this,
+                pairing,
+                this::onStatus,
+                this::onSendProgress,
+                this::onSendFileStarted
+        );
 
         if (savedInstanceState != null) selectedFingerprint = savedInstanceState.getString("selected");
 
@@ -147,10 +185,12 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
     @Override
     public void onProgress(int percent) {
         showProgress(percent, R.id.receiveProgressBox, R.id.receiveProgressBar);
+        showRate(percent, receiveMeter, R.id.receiveRateText);
     }
 
     private void onSendProgress(int percent) {
         showProgress(percent, R.id.sendProgressBox, R.id.sendProgressBar);
+        showRate(percent, sendMeter, R.id.sendRateText);
     }
 
     private void showProgress(int percent, int boxId, int barId) {

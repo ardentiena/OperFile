@@ -17,6 +17,8 @@ import java.nio.file.*;
 import java.util.*;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
+import java.util.function.LongConsumer;
+
 import javax.net.ssl.SSLSocket;
 
 public class FileSender {
@@ -24,7 +26,7 @@ public class FileSender {
     private final Pairing pairing;
     private final Consumer<String> status;
     private final IntConsumer progress;
-
+    private final LongConsumer fileStarted;
     private volatile SSLSocket activeSocket;
     private volatile boolean isCancelled;
     private volatile boolean isSending;
@@ -32,11 +34,12 @@ public class FileSender {
     private volatile long lastActivity;
     private volatile int sentPercent;
 
-    public FileSender(Context context, Pairing pairing, Consumer<String> status, IntConsumer progress) {
+    public FileSender(Context context, Pairing pairing, Consumer<String> status, IntConsumer progress, LongConsumer fileStarted) {
         this.context = context.getApplicationContext();
         this.pairing = pairing;
         this.status = status;
         this.progress = progress;
+        this.fileStarted = fileStarted;
     }
 
     private interface Source {
@@ -184,6 +187,7 @@ public class FileSender {
                 lastActivity = System.currentTimeMillis();
                 status.accept("Mengirim " + file.name()
                         + " (" + (sent + 1) + "/" + files.size() + ")...");
+                fileStarted.accept(file.size());
                 Protocol.sendFileContent(file, output, input, percent -> {
                     sentPercent = percent;
                     progress.accept(percent);

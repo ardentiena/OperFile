@@ -19,15 +19,17 @@ public class ReceiverService extends Service implements FileReceiver.Listener {
         void onProgress(int percent);
         void onRunningChanged(boolean isRunning);
         void onApproval(String id, String description);
+        void onFileStarted(long size);
     }
 
+    private FileReceiver receiver;
     private static final String STOP = "stop", ACCEPT = "accept", REJECT = "reject";
     private static final int STATUS_ID = 1, REQUEST_ID = 2;
     private static volatile ReceiverService instance;
     private static volatile Ui ui;
     private static volatile String lastStatus = "Penerimaan mati";
     private static volatile int lastProgress = -1;
-    private FileReceiver receiver;
+    private static volatile long lastFileSize;
     private volatile CompletableFuture<Boolean> pendingAnswer;
     private volatile String pendingId;
     private volatile String pendingText;
@@ -35,6 +37,7 @@ public class ReceiverService extends Service implements FileReceiver.Listener {
     public static void attach(Ui newUi) {
         ui = newUi;
         newUi.onStatus(lastStatus);
+        newUi.onFileStarted(lastFileSize);
         newUi.onProgress(lastProgress);
         newUi.onRunningChanged(instance != null);
         ReceiverService service = instance;
@@ -61,6 +64,13 @@ public class ReceiverService extends Service implements FileReceiver.Listener {
         if (service == null) return;
         CompletableFuture<Boolean> pending = service.pendingAnswer;
         if (pending != null && id.equals(service.pendingId)) pending.complete(isAccepted);
+    }
+
+    @Override
+    public void onFileStarted(long size) {
+        lastFileSize = size;
+        Ui current = ui;
+        if (current != null) current.onFileStarted(size);
     }
 
     @Override
