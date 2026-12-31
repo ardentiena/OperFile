@@ -92,10 +92,37 @@ public class Pairing {
         }
     }
 
-    private String password() {
-        String password = System.getenv("OPERFILE_KEY_PASSWORD");
-        if (password == null) throw new IllegalStateException("OPERFILE_KEY_PASSWORD belum diisi");
-        return password;
+    private synchronized String password() throws Exception {
+        Path keyFile = folder.resolve("laptop.p12");
+        Path passwordFile = folder.resolve("key.password");
+        if (Files.exists(keyFile)) {
+            if (Files.exists(passwordFile)) return Files.readString(passwordFile).trim();
+            String configured = System.getenv("OPERFILE_KEY_PASSWORD");
+            if (configured != null) return configured;
+            throw new IllegalStateException("Password kunci lama tidak ditemukan. Isi OPERFILE_KEY_PASSWORD");
+        }
+        Files.createDirectories(folder);
+        byte[] random = new byte[32];
+        new SecureRandom().nextBytes(random);
+        String generated = HexFormat.of().formatHex(random);
+        Files.writeString(passwordFile, generated);
+        createKey(keyFile, generated);
+        return generated;
+    }
+
+    private void createKey(Path keyFile, String password) throws Exception {
+        ProcessBuilder builder = new ProcessBuilder(
+                Path.of(System.getProperty("java.home"), "bin", "keytool").toString(),
+                "-genkeypair", "-alias", "operfile",
+                "-keyalg", "EC", "-groupname", "secp256r1",
+                "-validity", "3650", "-dname", "CN=OperFile Laptop",
+                "-storetype", "PKCS12", "-keystore", keyFile.toString(),
+                "-storepass:env", "OPERFILE_NEW_PASSWORD");
+        builder.environment().put("OPERFILE_NEW_PASSWORD", password);
+        builder.redirectErrorStream(true);
+        Process process = builder.start();
+        String output = new String(process.getInputStream().readAllBytes());
+        if (process.waitFor() != 0) throw new IOException("Gagal membuat kunci: " + output);
     }
 
     private KeyStore loadKeyStore(String password) throws Exception {
