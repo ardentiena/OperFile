@@ -19,6 +19,7 @@ public class FileReceiver implements Runnable {
         void onStatus(String message);
         boolean confirmFile(Protocol.FileInfo fileInfo) throws Exception;
         void onProgress(int percent);
+        void onFileStarted(long size);
     }
 
     private final Context context;
@@ -130,6 +131,7 @@ public class FileReceiver implements Runnable {
                     for (String part : parts.subList(1, parts.size() - 1)) subfolder.append('/').append(part);
                     name = parts.get(parts.size() - 1);
                 }
+                listener.onFileStarted(fileInfo.sizeInBytes());
                 Path temporaryFile = Protocol.receiveFileContent(input, output,
                         context.getCacheDir().toPath(),
                         new Protocol.FileInfo(name, fileInfo.sizeInBytes()),

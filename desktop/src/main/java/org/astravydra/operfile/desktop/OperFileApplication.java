@@ -32,7 +32,7 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
     private final ListView<DeviceStore.Device> deviceList = new ListView<>();
     private final TransferProgress sendProgress = new TransferProgress("Mengirim", this::cancelSend);
     private final TransferProgress receiveProgress = new TransferProgress("Menerima", this::cancelReceive);
-    private final FileSender sender = new FileSender(pairing, this::onStatus, sendProgress::show);
+    private final FileSender sender = new FileSender(pairing, this::onStatus, sendProgress::show, sendProgress::startFile);
     private Alert qrDialog;
     private FileReceiver fileReceiver;
 
@@ -167,6 +167,11 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
     @Override
     public void onStatus(String message) {
         Platform.runLater(() -> statusLabel.setText(message));
+    }
+
+    @Override
+    public void onFileStarted(long size) {
+        receiveProgress.startFile(size);
     }
 
     @Override
