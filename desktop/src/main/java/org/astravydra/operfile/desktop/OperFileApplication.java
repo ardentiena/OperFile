@@ -5,6 +5,7 @@ import com.patrick.operfile.core.Protocol;
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.common.BitMatrix;
 import com.google.zxing.qrcode.QRCodeWriter;
+import javafx.animation.PauseTransition;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
@@ -23,6 +24,7 @@ import java.util.concurrent.CompletableFuture;
 import javafx.stage.DirectoryChooser;
 import javafx.scene.input.TransferMode;
 import javafx.scene.layout.Region;
+import javafx.util.Duration;
 
 public class OperFileApplication extends Application implements FileReceiver.Listener {
     private final Label statusLabel = new Label("Menyiapkan...");
@@ -268,6 +270,9 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
     }
 
     private void showPairingQr() {
+        boolean[] renewRequested = {false};
+        PauseTransition expiry = new PauseTransition(
+                Duration.millis(Pairing.TOKEN_LIFETIME.toMillis()));
         try {
             BitMatrix matrix = new QRCodeWriter().encode(
                     pairing.newQrContent(), BarcodeFormat.QR_CODE, 320, 320);
@@ -285,12 +290,24 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
             VBox content = new VBox(10, new ImageView(image), spinner, hint);
             content.setAlignment(Pos.CENTER);
             qrDialog.getDialogPane().setContent(content);
+            expiry.setOnFinished(event -> {
+                pairing.cancelToken();
+                Button renew = new Button("Buat QR baru");
+                renew.setOnAction(click -> {
+                    renewRequested[0] = true;
+                    qrDialog.close();
+                });
+                content.getChildren().setAll(new Label("QR sudah kedaluwarsa"), renew);
+            });
+            expiry.play();
             qrDialog.showAndWait();
         } catch (Exception e) {
             statusLabel.setText(ErrorMessages.from(e));
         } finally {
+            expiry.stop();
             qrDialog = null;
             pairing.cancelToken();
         }
+        if (renewRequested[0]) showPairingQr();
     }
 }

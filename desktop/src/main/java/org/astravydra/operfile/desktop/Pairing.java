@@ -11,12 +11,16 @@ import java.security.*;
 import java.security.cert.Certificate;
 import java.security.cert.CertificateException;
 import java.security.cert.X509Certificate;
+import java.time.Duration;
 import java.util.*;
 
 public class Pairing {
     private final Path folder = Paths.get(System.getProperty("user.home"), ".operfile");
     private final DeviceStore store = new DeviceStore(folder.resolve("devices.properties"));
     private String token;
+    private long tokenExpiresAt;
+
+    static final Duration TOKEN_LIFETIME = Duration.ofMinutes(1);
 
     public synchronized String newQrContent() throws Exception {
         String password = password();
@@ -24,6 +28,7 @@ public class Pairing {
         byte[] randomBytes = new byte[16];
         new SecureRandom().nextBytes(randomBytes);
         token = HexFormat.of().withUpperCase().formatHex(randomBytes);
+        tokenExpiresAt = System.nanoTime() + TOKEN_LIFETIME.toNanos();
         System.out.println("Alamat di QR: [" + localAddresses() + "]");
         return "OPERFILE1|" + fingerprint + "|" + token + "|" + localAddresses();
     }
@@ -46,7 +51,8 @@ public class Pairing {
     }
 
     public synchronized boolean confirm(String receivedToken, DeviceStore.Device device) throws IOException {
-        if (token == null || !token.equals(receivedToken)) return false;
+        boolean isExpired = System.nanoTime() - tokenExpiresAt > 0;
+        if (token == null || isExpired || !token.equals(receivedToken)) return false;
         String name = store.find(device.fingerprint()).map(DeviceStore.Device::name)
                 .orElse(device.name() + " (" + device.fingerprint().substring(0, 6) + ")");
         store.save(new DeviceStore.Device(device.fingerprint(), name, device.lastAddress()));
