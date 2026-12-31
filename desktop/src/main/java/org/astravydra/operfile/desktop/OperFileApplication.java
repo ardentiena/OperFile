@@ -177,12 +177,22 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
     }
 
     @Override
-    public boolean confirmFile(Protocol.FileInfo fileInfo) throws Exception {
+    public boolean confirmFile(Protocol.FileInfo summary, List<Protocol.FileInfo> files)
+            throws Exception {
         CompletableFuture<Boolean> answer = new CompletableFuture<>();
         Platform.runLater(() -> {
             Alert dialog = new Alert(Alert.AlertType.CONFIRMATION,
-                    "Terima " + fileInfo.fileName() + " (" + fileInfo.sizeInBytes() + " byte)?",
+                    "Terima " + summary.fileName() + " ("
+                            + Protocol.formatSize(summary.sizeInBytes()) + ")?",
                     ButtonType.YES, ButtonType.NO);
+            if (files.size() > 1) {
+                ListView<String> list = new ListView<>();
+                for (Protocol.FileInfo file : files) {
+                    list.getItems().add(file.fileName() + " (" + Protocol.formatSize(file.sizeInBytes()) + ")");
+                }
+                list.setPrefSize(450, 250);
+                dialog.getDialogPane().setExpandableContent(list);
+            }
             answer.complete(dialog.showAndWait().orElse(ButtonType.NO) == ButtonType.YES);
             refreshDevices();
         });
