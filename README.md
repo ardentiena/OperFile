@@ -7,21 +7,30 @@ Simple file transfer between a laptop and an Android phone over a local network,
 > ⚠️ **Early development.** Transfers use mutual TLS between paired devices, but this has not been security reviewed. Do not use it for sensitive files.
 
 ## Features
-- Send files in both directions, with accept or reject
-- QR pairing and a saved device list (rename and remove)
-- Progress bar and cancel
+- Send files and folders in both directions, keeping the folder structure
+- One accept or reject prompt per transfer, showing name, file count and total size
+- Transfers that do not fit in free space are rejected with a message
+- QR pairing with a code that expires after 1 minute, and a saved device list (rename and remove)
+- Separate send and receive progress, with speed, time left and cancel
+- Drag and drop files or folders onto the desktop window
 - Automatic device discovery, with manual IP as a fallback
-- Desktop: received files sorted into `~/OperFile/{images,videos,audio,documents,others}`, or a folder you choose until the app closes
-- Android: received files saved to `Download/OperFile`
-- Send multiple files at once, with one approval
+- Desktop: files sorted into `~/OperFile/{images,videos,audio,documents,others}`, folders into `~/OperFile/folders`, or a folder you choose until the app closes
+- Android: files saved to `Download/OperFile`, folders to `Download/OperFile/folders`
 
 ## Known limitations
 - Sending from Android still requires the app to stay open
+- Up to 500 files per transfer, 4 GiB per file
+- Empty folders are not sent
+- Interrupted transfers restart from the beginning
 - Discovery does not work on some networks
 - Cancel has no effect while connecting or preparing a file
+- Both apps must use the same protocol version, so update them together
 - Tested with one Android phone and one Windows laptop only
 
 ## Planned
+- Redesigned UI
+- Background sending and sharing from other Android apps
+- Resume interrupted transfers
 - Phone-to-phone and laptop-to-laptop transfers
 - Installer and signed APK
 
