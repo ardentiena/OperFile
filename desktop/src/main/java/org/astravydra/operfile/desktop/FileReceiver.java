@@ -19,6 +19,7 @@ public class FileReceiver implements Runnable {
         boolean confirmFile(Protocol.FileInfo fileInfo) throws Exception;
         void onPaired(String phoneIp);
         void onProgress(int percent);
+        void onFileStarted(long size);
     }
 
     private final Pairing pairing;
@@ -142,6 +143,7 @@ public class FileReceiver implements Runnable {
                 } else {
                     folder = saveLocation.folderFor(name);
                 }
+                listener.onFileStarted(fileInfo.sizeInBytes());
                 Protocol.receiveFileContent(input, output, folder,
                         new Protocol.FileInfo(name, fileInfo.sizeInBytes()),
                         listener::onProgress, () -> isCancelled);

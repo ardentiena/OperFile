@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
+import java.util.function.LongConsumer;
 import java.util.stream.Stream;
 
 public class FileSender {
@@ -27,11 +28,13 @@ public class FileSender {
     private volatile long lastActivity;
     private volatile int sentPercent;
     private volatile boolean isStalled;
+    private final LongConsumer fileStarted;
 
-    public FileSender(Pairing pairing, Consumer<String> status, IntConsumer progress) {
+    public FileSender(Pairing pairing, Consumer<String> status, IntConsumer progress, LongConsumer fileStarted) {
         this.pairing = pairing;
         this.status = status;
         this.progress = progress;
+        this.fileStarted = fileStarted;
     }
 
     public void send(DeviceStore.Device device, String manualIp, List<Path> files) {
@@ -80,6 +83,7 @@ public class FileSender {
                 lastActivity = System.currentTimeMillis();
                 status.accept("Mengirim " + file.name()
                         + " (" + (sent + 1) + "/" + batch.size() + ")...");
+                fileStarted.accept(file.size());
                 Protocol.sendFileContent(file, output, input, percent -> {
                     sentPercent = percent;
                     progress.accept(percent);
