@@ -28,14 +28,9 @@ Simple file transfer between a laptop and an Android phone over a local network,
 ## Build from source
 Requires a JDK (developed with JDK 25), IntelliJ IDEA, Android Studio, and a phone with Android 10+ and Google Play services.
 
-1. Create the laptop key once (PowerShell) and choose a password:
-   ```powershell
-   mkdir $HOME\.operfile
-   keytool -genkeypair -alias operfile -keyalg EC -groupname secp256r1 -validity 3650 -dname "CN=OperFile Laptop" -storetype PKCS12 -keystore $HOME\.operfile\laptop.p12
-   ```
-2. In `core`, run the Maven `install` goal.
-3. In `desktop`, set the `OPERFILE_KEY_PASSWORD` environment variable and run `Launcher`.
-4. Run `OperFileAndroid` on your phone from Android Studio.
-5. Show the pairing QR code on the desktop and scan it with the phone.
+1. In `core`, run the Maven `install` goal.
+2. In `desktop`, run `Launcher`. The laptop key is created on first launch in `~/.operfile`.
+3. Run `OperFileAndroid` on your phone from Android Studio.
+4. Show the pairing QR code on the desktop and scan it with the phone.
 
 Both devices must be on the same network. The firewall must allow TCP 5050 and UDP 5051.
