@@ -13,9 +13,21 @@ public class Protocol {
     public static final long MAX_FILE_SIZE_IN_BYTES = 4L * 1024 * 1024 * 1024; // 4 GiB
     public static final byte SAVED = 1;
     public static final byte CANCELLED = 2;
-    public static final int VERSION = 2;
+    public static final int VERSION = 3;
 
     public record FileInfo(String fileName, long sizeInBytes) {}
+    public enum Answer { ACCEPTED, REJECTED, NO_SPACE }
+
+    public static void sendAnswer(Answer answer, DataOutputStream output) throws IOException {
+        output.writeByte(answer.ordinal());
+        output.flush();
+    }
+
+    public static Answer readAnswer(DataInputStream input) throws IOException {
+        int code = input.readUnsignedByte();
+        if (code >= Answer.values().length) throw new IOException("Jawaban tidak dikenal: " + code);
+        return Answer.values()[code];
+    }
 
     public static void sendFileInfo(OutgoingFile file, DataOutputStream networkOutput) throws IOException {
         networkOutput.writeUTF(file.name());

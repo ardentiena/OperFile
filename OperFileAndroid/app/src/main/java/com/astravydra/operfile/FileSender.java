@@ -166,15 +166,17 @@ public class FileSender {
 
             status.accept("Menunggu persetujuan " + laptop.name() + "...");
             Protocol.sendBatchInfo(files, output);
-            boolean isAccepted;
+            Protocol.Answer answer;
             try {
-                isAccepted = input.readBoolean();
+                answer = Protocol.readAnswer(input);
             } catch (EOFException closed) {
                 throw new ErrorMessages.UserError(
                         "Laptop menutup koneksi. Kalau HP ini sudah dihapus di laptop, scan QR lagi.");
             }
-            if (!isAccepted) {
-                status.accept("Ditolak " + laptop.name());
+            if (answer != Protocol.Answer.ACCEPTED) {
+                status.accept(answer == Protocol.Answer.NO_SPACE
+                        ? "Ruang penyimpanan " + laptop.name() + " tidak cukup"
+                        : "Ditolak laptop");
                 return;
             }
             sentPercent = 0;

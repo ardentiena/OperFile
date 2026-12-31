@@ -69,8 +69,11 @@ public class FileSender {
 
             status.accept("Menunggu persetujuan " + device.name() + "...");
             Protocol.sendBatchInfo(batch, output);
-            if (!input.readBoolean()) {
-                status.accept("Ditolak " + device.name());
+            Protocol.Answer answer = Protocol.readAnswer(input);
+            if (answer != Protocol.Answer.ACCEPTED) {
+                status.accept(answer == Protocol.Answer.NO_SPACE
+                        ? "Ruang di " + device.name() + " tidak cukup"
+                        : "Ditolak " + device.name());
                 return;
             }
             sentPercent = 0;
