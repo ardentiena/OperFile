@@ -22,7 +22,7 @@ public class ReceiverService extends Service implements FileReceiver.Listener {
         void onRunningChanged(boolean isRunning);
         void onFileStarted(long size);
         void onApproval(String id, String description, String details);
-        void onReceived(boolean hasFile, Uri single);
+        void onReceived(boolean hasFile, Uri single, String location);
     }
 
     private FileReceiver receiver;
@@ -35,6 +35,7 @@ public class ReceiverService extends Service implements FileReceiver.Listener {
     private static volatile long lastFileSize;
     private static volatile Uri lastUri;
     private static volatile boolean hasFile;
+    private static volatile String lastLocation;
     private volatile CompletableFuture<Boolean> pendingAnswer;
     private volatile String pendingId;
     private volatile String pendingText;
@@ -44,7 +45,7 @@ public class ReceiverService extends Service implements FileReceiver.Listener {
         ui = newUi;
         newUi.onStatus(lastStatus);
         newUi.onFileStarted(lastFileSize);
-        newUi.onReceived(hasFile, lastUri);
+        newUi.onReceived(hasFile, lastUri, lastLocation);
         newUi.onProgress(lastProgress);
         newUi.onRunningChanged(instance != null);
         ReceiverService service = instance;
@@ -74,11 +75,12 @@ public class ReceiverService extends Service implements FileReceiver.Listener {
     }
 
     @Override
-    public void onReceived(Uri single) {
+    public void onReceived(Uri single, String location) {
         lastUri = single;
+        lastLocation = location;
         hasFile = true;
         Ui current = ui;
-        if (current != null) current.onReceived(true, single);
+        if (current != null) current.onReceived(true, single, location);
     }
 
     @Override
@@ -88,7 +90,7 @@ public class ReceiverService extends Service implements FileReceiver.Listener {
         Ui current = ui;
         if (current != null){
             current.onFileStarted(size);
-            current.onReceived(false, null);
+            current.onReceived(false, null, null);
         }
     }
 
@@ -127,7 +129,8 @@ public class ReceiverService extends Service implements FileReceiver.Listener {
 
     private Notification statusNotification(String message) {
         return new NotificationCompat.Builder(this, "status")
-                .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setSmallIcon(R.drawable.ic_stat_operfile)
+                .setColor(getColor(R.color.of_primary))
                 .setContentTitle("OperFile")
                 .setContentText(message)
                 .setContentIntent(openAppIntent())

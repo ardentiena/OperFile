@@ -21,7 +21,7 @@ public class FileReceiver implements Runnable {
         boolean confirmFile(Protocol.FileInfo summary, List<Protocol.FileInfo> files) throws Exception;
         void onProgress(int percent);
         void onFileStarted(long size);
-        void onReceived(Uri single);
+        void onReceived(Uri single, String location);
     }
 
     private final Context context;
@@ -157,7 +157,11 @@ public class FileReceiver implements Runnable {
                 saved++;
             }
             listener.onStatus(saved + " file tersimpan di Download/OperFile");
-            listener.onReceived(files.size() == 1 ? lastSaved : null);
+            String location = "Download/OperFile";
+            if (folders.size() == 1 && files.stream().allMatch(file -> file.fileName().contains("/"))) {
+                location += "/folders/" + folders.values().iterator().next();
+            }
+            listener.onReceived(files.size() == 1 ? lastSaved : null, location);
         } catch (Exception e) {
             String reason = isCancelled ? "Dibatalkan." : ErrorMessages.from(e);
             listener.onStatus(reason + " " + saved + " dari " + files.size() + " file tersimpan.");

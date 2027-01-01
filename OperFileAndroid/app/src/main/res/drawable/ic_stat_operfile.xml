@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Siluet putih satu warna untuk status bar Android -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M12,3L6,9h3.5v6h5V9H18L12,3zM5,17v2h14v-2H5z" />
+</vector>

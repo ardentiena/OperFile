@@ -168,6 +168,7 @@ public class SendService extends Service {
                 .setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         return new NotificationCompat.Builder(this, "sending")
                 .setSmallIcon(android.R.drawable.stat_sys_upload)
+                .setColor(getColor(R.color.of_primary))
                 .setContentTitle("OperFile")
                 .setContentText(text)
                 .setContentIntent(PendingIntent.getActivity(this, 0, open,

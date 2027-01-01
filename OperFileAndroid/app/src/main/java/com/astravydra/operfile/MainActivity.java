@@ -210,24 +210,28 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
     }
 
     @Override
-    public void onReceived(boolean hasFile, android.net.Uri single) {
+    public void onReceived(boolean hasFile, android.net.Uri single, String location) {
         runOnUiThread(() -> {
-            android.widget.Button button = findViewById(R.id.openButton);
-            button.setVisibility(hasFile ? android.view.View.VISIBLE : android.view.View.GONE);
-            button.setText(single != null ? "Buka File" : "Buka Unduhan");
-            button.setOnClickListener(view -> {
-                Intent open = single == null
-                        ? new Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS)
-                        : new Intent(Intent.ACTION_VIEW)
-                        .setDataAndType(single, getContentResolver().getType(single))
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                try {
-                    startActivity(open);
-                } catch (android.content.ActivityNotFoundException e) {
-                    onStatus("Tidak ada aplikasi untuk membukanya");
-                }
-            });
+            android.view.View open = findViewById(R.id.openButton);
+            android.view.View folder = findViewById(R.id.locationButton);
+            open.setVisibility(hasFile && single != null ? android.view.View.VISIBLE : android.view.View.GONE);
+            folder.setVisibility(hasFile ? android.view.View.VISIBLE : android.view.View.GONE);
+            open.setOnClickListener(view -> tryOpen(new Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(single, getContentResolver().getType(single))
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)));
+            folder.setOnClickListener(view -> tryOpen(new Intent(Intent.ACTION_VIEW).setDataAndType(
+                    android.provider.DocumentsContract.buildDocumentUri(
+                            "com.android.externalstorage.documents", "primary:" + location),
+                    android.provider.DocumentsContract.Document.MIME_TYPE_DIR)));
         });
+    }
+
+    private void tryOpen(Intent intent) {
+        try {
+            startActivity(intent);
+        } catch (android.content.ActivityNotFoundException | SecurityException e) {
+            startActivity(new Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS));
+        }
     }
 
     private android.view.View detailsView(String details) {
