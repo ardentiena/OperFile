@@ -13,6 +13,8 @@ import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.image.*;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.stage.FileChooser;
@@ -72,7 +74,15 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
             @Override
             protected void updateItem(DeviceStore.Device device, boolean empty) {
                 super.updateItem(device, empty);
-                setText(empty || device == null ? null : device.name());
+                if (empty || device == null) {
+                    setGraphic(null);
+                    return;
+                }
+                Region space = new Region();
+                HBox.setHgrow(space, Priority.ALWAYS);
+                Button detail = new Button("Detail");
+                detail.setOnAction(event -> showDeviceDetail(device));
+                setGraphic(new HBox(8, new Label(device.name()), space, detail));
             }
         });
         deviceList.setOnMouseClicked(event -> {
@@ -80,11 +90,6 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
             if (device != null) phoneIpField.setText(device.lastAddress());
         });
 
-        Button renameButton = new Button("Ubah Nama");
-        renameButton.setOnAction(event -> renameSelectedDevice());
-
-        Button removeButton = new Button("Hapus Perangkat");
-        removeButton.setOnAction(event -> removeSelectedDevice());
         refreshDevices();
 
         phoneIpField.setPromptText("IP manual (opsional)");
@@ -92,7 +97,7 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
         advanced.setExpanded(false);
         statusLabel.setWrapText(true);
 
-        VBox layout = new VBox(10, statusLabel, sendProgress, receiveProgress, deviceList, fileSendButton, folderSendButton, renameButton, removeButton,
+        VBox layout = new VBox(10, statusLabel, sendProgress, receiveProgress, deviceList, fileSendButton, folderSendButton,
                 qrButton, folderLabel, folderButton, advanced);
         enableDragAndDrop(layout);
         layout.setPadding(new Insets(20));
@@ -102,6 +107,19 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
 
         fileReceiver = new FileReceiver(pairing, saveLocation, this);
         startBackground(fileReceiver);
+    }
+
+    private void showDeviceDetail(DeviceStore.Device device) {
+        ButtonType rename = new ButtonType("Ubah Nama");
+        ButtonType remove = new ButtonType("Hapus");
+        Alert dialog = new Alert(Alert.AlertType.NONE, "IP terakhir: " + device.lastAddress()
+                + "\nID: " + device.fingerprint().substring(0, 6), rename, remove, ButtonType.CLOSE);
+        dialog.setHeaderText(device.name());
+        deviceList.getSelectionModel().select(device);
+        dialog.showAndWait().ifPresent(choice -> {
+            if (choice == rename) renameSelectedDevice();
+            else if (choice == remove) removeSelectedDevice();
+        });
     }
 
     private void renameSelectedDevice() {

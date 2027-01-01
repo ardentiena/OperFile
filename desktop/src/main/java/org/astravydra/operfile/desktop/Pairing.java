@@ -54,7 +54,12 @@ public class Pairing {
         boolean isExpired = System.nanoTime() - tokenExpiresAt > 0;
         if (token == null || isExpired || !token.equals(receivedToken)) return false;
         String name = store.find(device.fingerprint()).map(DeviceStore.Device::name)
-                .orElse(device.name() + " (" + device.fingerprint().substring(0, 6) + ")");
+                .filter(saved -> !saved.matches("\\d+\\.\\d+\\.\\d+\\.\\d+.*"))
+                .orElse(null);
+        for (int number = 1; name == null; number++) {
+            String candidate = String.format(Locale.ROOT, "Phone %02d", number);
+            if (store.list().stream().noneMatch(item -> item.name().equals(candidate))) name = candidate;
+        }
         store.save(new DeviceStore.Device(device.fingerprint(), name, device.lastAddress()));
         token = null;
         return true;

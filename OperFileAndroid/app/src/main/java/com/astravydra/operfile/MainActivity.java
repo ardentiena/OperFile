@@ -370,6 +370,8 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
     private void showLaptopActions(LaptopStore.Laptop laptop) {
         new MaterialAlertDialogBuilder(this)
                 .setTitle(laptop.name())
+                .setMessage("IP terakhir: " + laptop.lastAddress()
+                        + "\nID: " + laptop.fingerprint().substring(0, 6))
                 .setPositiveButton("Ubah Nama", (dialog, which) -> showRename(laptop))
                 .setNegativeButton("Hapus", (dialog, which) -> new MaterialAlertDialogBuilder(this)
                         .setMessage("Hapus " + laptop.name() + "?")
@@ -379,8 +381,8 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
                         })
                         .setNegativeButton("Batal", null)
                         .show())
-                .setNeutralButton("Batal", null)
-                .show();
+                .setNeutralButton("Tutup", null)
+                .show();    
     }
 
     private void showRename(LaptopStore.Laptop laptop) {

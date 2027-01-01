@@ -102,7 +102,7 @@ public class FileReceiver implements Runnable {
                     new DeviceStore.Device(fingerprint, phoneName, phoneIp));
             output.writeBoolean(isValid);
             if(isValid){
-                output.writeUTF(InetAddress.getLocalHost().getHostAddress());
+                output.writeUTF("Laptop");
                 listener.onPaired(phoneIp);
             }
             return;
