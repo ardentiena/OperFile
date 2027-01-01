@@ -21,6 +21,7 @@ import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import javafx.stage.DirectoryChooser;
@@ -34,9 +35,10 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
     private final Pairing pairing = new Pairing();
     private final SaveLocation saveLocation = new SaveLocation();
     private final ListView<DeviceStore.Device> deviceList = new ListView<>();
-    private final TransferProgress sendProgress = new TransferProgress("Mengirim", this::cancelSend);
-    private final TransferProgress receiveProgress = new TransferProgress("Menerima", this::cancelReceive);
-    private final FileSender sender = new FileSender(pairing, this::onStatus, sendProgress::show, sendProgress::startFile);
+    private final TransferProgress sendProgress = new TransferProgress("↑ Mengirim", "Terkirim", this::cancelSend);
+    private final TransferProgress receiveProgress = new TransferProgress("↓ Menerima", "Diterima", this::cancelReceive);
+    private final FileSender sender = new FileSender(pairing, this::onStatus, sendProgress::show, sendProgress::startFile,
+            summary -> sendProgress.showDone(summary, null, null));
     private Alert qrDialog;
     private FileReceiver fileReceiver;
 
@@ -101,7 +103,7 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
                 qrButton, folderLabel, folderButton, advanced);
         enableDragAndDrop(layout);
         layout.setPadding(new Insets(20));
-        stage.setScene(new Scene(layout, 420, 590));
+        stage.setScene(new Scene(scrollable(layout), 420, 590));
         stage.setTitle("OperFile");
         stage.show();
 
@@ -190,8 +192,39 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
     }
 
     @Override
-    public void onFileStarted(long size) {
-        receiveProgress.startFile(size);
+    public void onFileStarted(String name, long size) {
+        receiveProgress.startFile(name, size);
+    }
+
+    @Override
+    public void onReceived(java.nio.file.Path single, java.nio.file.Path location, String summary) {
+        Runnable open = single == null || isProgram(single) ? null : () -> explorer(single.toString());
+        Runnable show = Files.isDirectory(location)
+                ? () -> explorer(location.toString())
+                : () -> explorer("/select,", location.toString());
+        receiveProgress.showDone(summary, open, show);
+    }
+
+    private static boolean isProgram(java.nio.file.Path file) {
+        String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
+        return name.matches(".*\\.(exe|msi|bat|cmd|com|scr|pif|ps1|vbs|vbe|js|jse|wsf|hta|jar|lnk|reg|msc|cpl)");
+    }
+
+    private void explorer(String... arguments) {
+        List<String> command = new ArrayList<>(List.of("explorer.exe"));
+        command.addAll(List.of(arguments));
+        try {
+            new ProcessBuilder(command).start();
+        } catch (IOException e) {
+            onStatus("Tidak bisa membuka");
+        }
+    }
+
+    private static ScrollPane scrollable(VBox content) {
+        ScrollPane pane = new ScrollPane(content);
+        pane.setFitToWidth(true);
+        pane.setFitToHeight(true);
+        return pane;
     }
 
     @Override

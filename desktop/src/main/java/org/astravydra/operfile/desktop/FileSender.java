@@ -15,7 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
-import java.util.function.LongConsumer;
+import java.util.function.BiConsumer;
 import java.util.stream.Stream;
 
 public class FileSender {
@@ -28,13 +28,16 @@ public class FileSender {
     private volatile long lastActivity;
     private volatile int sentPercent;
     private volatile boolean isStalled;
-    private final LongConsumer fileStarted;
+    private final BiConsumer<String, Long> fileStarted;
+    private final Consumer<String> sentSummary;
 
-    public FileSender(Pairing pairing, Consumer<String> status, IntConsumer progress, LongConsumer fileStarted) {
+    public FileSender(Pairing pairing, Consumer<String> status, IntConsumer progress, BiConsumer<String, Long> fileStarted,
+                      Consumer<String> sentSummary) {
         this.pairing = pairing;
         this.status = status;
         this.progress = progress;
         this.fileStarted = fileStarted;
+        this.sentSummary = sentSummary;
     }
 
     public void send(DeviceStore.Device device, String manualIp, List<Path> files) {
@@ -86,7 +89,7 @@ public class FileSender {
                 lastActivity = System.currentTimeMillis();
                 status.accept("Mengirim " + file.name()
                         + " (" + (sent + 1) + "/" + batch.size() + ")...");
-                fileStarted.accept(file.size());
+                fileStarted.accept(file.name(), file.size());
                 Protocol.sendFileContent(file, output, input, percent -> {
                     sentPercent = percent;
                     progress.accept(percent);
@@ -94,6 +97,10 @@ public class FileSender {
                 sent++;
             }
             status.accept(sent + " file terkirim");
+            Protocol.FileInfo summary = Protocol.summarize(batch.stream()
+                    .map(file -> new Protocol.FileInfo(file.name(), file.size()))
+                    .toList());
+            sentSummary.accept(summary.fileName() + " • " + Protocol.formatSize(summary.sizeInBytes()));
         } catch (Exception e) {
             String reason = isCancelled ? "Dibatalkan."
                     : isStalled ? "Koneksi terputus." : ErrorMessages.from(e);
