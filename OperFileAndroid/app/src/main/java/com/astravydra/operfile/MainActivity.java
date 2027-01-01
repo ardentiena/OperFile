@@ -1,5 +1,6 @@
 package com.astravydra.operfile;
 
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.patrick.operfile.core.Protocol;
 
 import android.Manifest;
@@ -140,7 +141,34 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
 
     @Override
     public void onStatus(String message) {
-        runOnUiThread(() -> statusText.setText(message));
+        runOnUiThread(() -> {
+            statusText.setText(message);
+            styleStatus(message);
+        });
+    }
+
+    private void styleStatus(String message) {
+        String text = message == null ? "" : message.toLowerCase();
+        boolean isError = !text.contains("tidak cukup") && containsAny(text, "tidak bisa",
+                "tidak merespons", "gagal", "ditolak", "terputus", "terhenti", "kesalahan",
+                "versi aplikasi", "saling mengenal", "dikenal", "tidak didukung", "bukan qr");
+        boolean isWarning = !isError && containsAny(text, "tidak cukup", "belum", "dibatalkan",
+                "masih mengirim", "sedang pairing", "maksimal", "folder kosong", "hanya file");
+
+        int icon = isError ? R.drawable.ic_cross : isWarning ? R.drawable.ic_alert : R.drawable.ic_check;
+        int color = isError ? R.color.of_danger : isWarning ? R.color.of_warning : R.color.of_success;
+        int background = isError ? R.color.of_danger_bg
+                : isWarning ? R.color.of_warning_bg : R.color.of_success_bg;
+
+        android.widget.ImageView image = findViewById(R.id.statusIcon);
+        image.setImageResource(icon);
+        image.setImageTintList(android.content.res.ColorStateList.valueOf(getColor(color)));
+        ((com.google.android.material.card.MaterialCardView) findViewById(R.id.statusCard))
+                .setCardBackgroundColor(getColor(background));
+    }
+
+    private boolean containsAny(String text, String... words) {
+        return Arrays.stream(words).anyMatch(text::contains);
     }
 
     @Override
@@ -198,7 +226,7 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
             if (approvalDialog != null) approvalDialog.dismiss();
             approvalDialog = null;
             if (id == null || isDestroyed()) return;
-            AlertDialog.Builder builder = new AlertDialog.Builder(this)
+            AlertDialog.Builder builder = new MaterialAlertDialogBuilder(this)
                     .setTitle("Terima file?")
                     .setMessage(description)
                     .setPositiveButton("Terima", (dialog, which) -> ReceiverService.answer(id, true))
@@ -333,17 +361,17 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
             return;
         }
         String[] names = laptops.stream().map(LaptopStore.Laptop::name).toArray(String[]::new);
-        new AlertDialog.Builder(this)
+        new MaterialAlertDialogBuilder(this)
                 .setTitle(title)
                 .setItems(names, (dialog, index) -> onChosen.accept(laptops.get(index)))
                 .show();
     }
 
     private void showLaptopActions(LaptopStore.Laptop laptop) {
-        new AlertDialog.Builder(this)
+        new MaterialAlertDialogBuilder(this)
                 .setTitle(laptop.name())
                 .setPositiveButton("Ubah Nama", (dialog, which) -> showRename(laptop))
-                .setNegativeButton("Hapus", (dialog, which) -> new AlertDialog.Builder(this)
+                .setNegativeButton("Hapus", (dialog, which) -> new MaterialAlertDialogBuilder(this)
                         .setMessage("Hapus " + laptop.name() + "?")
                         .setPositiveButton("Hapus", (confirm, button) -> {
                             pairing.remove(laptop.fingerprint());
@@ -359,7 +387,7 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
         EditText nameInput = new EditText(this);
         nameInput.setSingleLine();
         nameInput.setText(laptop.name());
-        new AlertDialog.Builder(this)
+        new MaterialAlertDialogBuilder(this)
                 .setTitle("Nama baru")
                 .setView(nameInput)
                 .setPositiveButton("Simpan", (dialog, which) -> {
