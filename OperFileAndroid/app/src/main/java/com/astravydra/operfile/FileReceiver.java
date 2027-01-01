@@ -21,6 +21,7 @@ public class FileReceiver implements Runnable {
         boolean confirmFile(Protocol.FileInfo summary, List<Protocol.FileInfo> files) throws Exception;
         void onProgress(int percent);
         void onFileStarted(long size);
+        void onReceived(Uri single);
     }
 
     private final Context context;
@@ -45,8 +46,8 @@ public class FileReceiver implements Runnable {
         try (SSLServerSocket openedServer = pairing.createServerSocket()) {
             server = openedServer;
             if (isStopped) return;
-            listener.onStatus("Menunggu di port 5050"
-                    + (pairing.isPaired() ? " (sudah pairing)" : " (belum pairing)"));
+            listener.onStatus(pairing.isPaired() ? "Siap menerima file"
+                    : "Belum terhubung. Scan QR di laptop");
             new Thread(new PhoneAnnouncer(openedServer)).start();
 
             while (!openedServer.isClosed()) {
@@ -121,6 +122,7 @@ public class FileReceiver implements Runnable {
         }
 
         java.util.Map<String, String> folders = new java.util.HashMap<>();
+        Uri lastSaved = null;
         int saved = 0;
         isReceiving = true;
         try {
@@ -147,7 +149,7 @@ public class FileReceiver implements Runnable {
                         listener::onProgress, () -> isCancelled);
                 listener.onProgress(-2);
                 try {
-                    saveToDownloads(temporaryFile, subfolder.toString());
+                    lastSaved = saveToDownloads(temporaryFile, subfolder.toString());
                 } finally {
                     Files.deleteIfExists(temporaryFile);
                 }
@@ -155,6 +157,7 @@ public class FileReceiver implements Runnable {
                 saved++;
             }
             listener.onStatus(saved + " file tersimpan di Download/OperFile");
+            listener.onReceived(files.size() == 1 ? lastSaved : null);
         } catch (Exception e) {
             String reason = isCancelled ? "Dibatalkan." : ErrorMessages.from(e);
             listener.onStatus(reason + " " + saved + " dari " + files.size() + " file tersimpan.");
@@ -175,11 +178,10 @@ public class FileReceiver implements Runnable {
         throw new IOException("Terlalu banyak folder bernama " + name);
     }
 
-    private void saveToDownloads(Path receivedFile, String subfolder) throws IOException {
+    private Uri saveToDownloads(Path receivedFile, String subfolder) throws IOException {
         ContentResolver resolver = context.getContentResolver();
         ContentValues details = new ContentValues();
         details.put(MediaStore.Downloads.DISPLAY_NAME, receivedFile.getFileName().toString());
-        details.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/OperFile");
         details.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/OperFile" + subfolder);
         details.put(MediaStore.Downloads.IS_PENDING, 1);
 
@@ -196,6 +198,7 @@ public class FileReceiver implements Runnable {
         ContentValues finished = new ContentValues();
         finished.put(MediaStore.Downloads.IS_PENDING, 0);
         resolver.update(uri, finished, null, null);
+        return uri;
     }
 
     public void cancel() {

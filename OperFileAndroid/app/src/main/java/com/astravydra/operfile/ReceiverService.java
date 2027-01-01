@@ -5,6 +5,7 @@ import com.patrick.operfile.core.Protocol;
 import android.app.*;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.net.Uri;
 import android.os.IBinder;
 
 import androidx.core.app.NotificationCompat;
@@ -21,6 +22,7 @@ public class ReceiverService extends Service implements FileReceiver.Listener {
         void onRunningChanged(boolean isRunning);
         void onFileStarted(long size);
         void onApproval(String id, String description, String details);
+        void onReceived(boolean hasFile, Uri single);
     }
 
     private FileReceiver receiver;
@@ -31,6 +33,8 @@ public class ReceiverService extends Service implements FileReceiver.Listener {
     private static volatile String lastStatus = "Penerimaan mati";
     private static volatile int lastProgress = -1;
     private static volatile long lastFileSize;
+    private static volatile Uri lastUri;
+    private static volatile boolean hasFile;
     private volatile CompletableFuture<Boolean> pendingAnswer;
     private volatile String pendingId;
     private volatile String pendingText;
@@ -40,6 +44,7 @@ public class ReceiverService extends Service implements FileReceiver.Listener {
         ui = newUi;
         newUi.onStatus(lastStatus);
         newUi.onFileStarted(lastFileSize);
+        newUi.onReceived(hasFile, lastUri);
         newUi.onProgress(lastProgress);
         newUi.onRunningChanged(instance != null);
         ReceiverService service = instance;
@@ -69,10 +74,22 @@ public class ReceiverService extends Service implements FileReceiver.Listener {
     }
 
     @Override
+    public void onReceived(Uri single) {
+        lastUri = single;
+        hasFile = true;
+        Ui current = ui;
+        if (current != null) current.onReceived(true, single);
+    }
+
+    @Override
     public void onFileStarted(long size) {
         lastFileSize = size;
+        hasFile = false;
         Ui current = ui;
-        if (current != null) current.onFileStarted(size);
+        if (current != null){
+            current.onFileStarted(size);
+            current.onReceived(false, null);
+        }
     }
 
     @Override

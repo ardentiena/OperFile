@@ -23,6 +23,10 @@ import androidx.core.view.WindowInsetsCompat;
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
 import com.patrick.operfile.core.TransferRate;
 
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.NetworkInterface;
+import java.net.SocketException;
 import java.util.*;
 
 public class MainActivity extends AppCompatActivity implements ReceiverService.Ui, SendService.Ui {
@@ -36,6 +40,7 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
     private Pairing pairing;
     private String selectedFingerprint;
     private AlertDialog approvalDialog;
+    private boolean isIpVisible;
     private final Meter sendMeter = new Meter();
     private final Meter receiveMeter = new Meter();
     private final ActivityResultLauncher<String> filePicker =
@@ -73,7 +78,7 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
         runOnUiThread(() -> {
             if (percent < 0 || meter.size <= 0) return;
             meter.rate.add(meter.size / 100 * percent, android.os.SystemClock.elapsedRealtime());
-            ((android.widget.TextView) findViewById(textId)).setText(meter.rate.describe(meter.size));
+            ((TextView) findViewById(textId)).setText(percent + "% • " + meter.rate.describe(meter.size));
         });
     }
 
@@ -104,6 +109,10 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
         findViewById(R.id.advancedButton).setOnClickListener(view -> ipInput.setVisibility(
                 ipInput.getVisibility() == android.view.View.GONE
                         ? android.view.View.VISIBLE : android.view.View.GONE));
+        findViewById(R.id.ipToggle).setOnClickListener(view -> {
+            isIpVisible = !isIpVisible;
+            showIp();
+        });
         findViewById(R.id.sendCancelButton).setOnClickListener(view -> SendService.cancel());
         findViewById(R.id.receiveCancelButton).setOnClickListener(view ->
                 ReceiverService.cancelTransfer());
@@ -139,6 +148,28 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
         super.onStart();
         ReceiverService.attach(this);
         SendService.attach(this);
+        showIp();
+    }
+
+    private void showIp() {
+        ((TextView) findViewById(R.id.ipText))
+                .setText("IP HP: " + (isIpVisible ? localIp() : "•••.•••.•••.•••"));
+        ((android.widget.ImageButton) findViewById(R.id.ipToggle))
+                .setImageResource(isIpVisible ? R.drawable.ic_eye_off : R.drawable.ic_eye);
+    }
+
+    private String localIp() {
+        try {
+            for (NetworkInterface net : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                if (!net.getName().startsWith("wlan")) continue;
+                for (InetAddress address : Collections.list(net.getInetAddresses())) {
+                    if (address instanceof Inet4Address) return address.getHostAddress();
+                }
+            }
+        } catch (SocketException e) {
+            return "tidak tersedia";
+        }
+        return "tidak tersambung";
     }
 
     @Override
@@ -151,8 +182,14 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
 
     @Override
     public void onRunningChanged(boolean isRunning) {
-        runOnUiThread(() -> ((android.widget.Button) findViewById(R.id.receiveButton))
-                .setText(isRunning ? "Matikan Penerimaan" : "Nyalakan Penerimaan"));
+        runOnUiThread(() -> {
+            ((TextView) findViewById(R.id.receiveButton))
+                    .setText(isRunning ? "Matikan Penerimaan" : "Nyalakan Penerimaan");
+            ((TextView) findViewById(R.id.receiverTitle))
+                    .setText(isRunning ? "Penerimaan Aktif" : "Penerimaan Mati");
+            findViewById(R.id.receiverDot).setBackgroundTintList(android.content.res.ColorStateList
+                    .valueOf(getColor(isRunning ? R.color.of_success : R.color.of_danger)));
+        });
     }
 
     @Override
@@ -169,6 +206,27 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
                     .setCancelable(false);
             if (!details.isEmpty()) builder.setView(detailsView(details));
             approvalDialog = builder.show();
+        });
+    }
+
+    @Override
+    public void onReceived(boolean hasFile, android.net.Uri single) {
+        runOnUiThread(() -> {
+            android.widget.Button button = findViewById(R.id.openButton);
+            button.setVisibility(hasFile ? android.view.View.VISIBLE : android.view.View.GONE);
+            button.setText(single != null ? "Buka File" : "Buka Unduhan");
+            button.setOnClickListener(view -> {
+                Intent open = single == null
+                        ? new Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS)
+                        : new Intent(Intent.ACTION_VIEW)
+                        .setDataAndType(single, getContentResolver().getType(single))
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                try {
+                    startActivity(open);
+                } catch (android.content.ActivityNotFoundException e) {
+                    onStatus("Tidak ada aplikasi untuk membukanya");
+                }
+            });
         });
     }
 
