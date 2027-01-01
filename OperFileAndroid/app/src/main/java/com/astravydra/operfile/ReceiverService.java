@@ -9,6 +9,7 @@ import android.os.IBinder;
 
 import androidx.core.app.NotificationCompat;
 
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.*;
@@ -18,8 +19,8 @@ public class ReceiverService extends Service implements FileReceiver.Listener {
         void onStatus(String message);
         void onProgress(int percent);
         void onRunningChanged(boolean isRunning);
-        void onApproval(String id, String description);
         void onFileStarted(long size);
+        void onApproval(String id, String description, String details);
     }
 
     private FileReceiver receiver;
@@ -33,6 +34,7 @@ public class ReceiverService extends Service implements FileReceiver.Listener {
     private volatile CompletableFuture<Boolean> pendingAnswer;
     private volatile String pendingId;
     private volatile String pendingText;
+    private volatile String pendingDetails;
 
     public static void attach(Ui newUi) {
         ui = newUi;
@@ -42,7 +44,7 @@ public class ReceiverService extends Service implements FileReceiver.Listener {
         newUi.onRunningChanged(instance != null);
         ReceiverService service = instance;
         if (service != null && service.pendingText != null) {
-            newUi.onApproval(service.pendingId, service.pendingText);
+            newUi.onApproval(service.pendingId, service.pendingText, service.pendingDetails);
         }
     }
 
@@ -136,7 +138,8 @@ public class ReceiverService extends Service implements FileReceiver.Listener {
     }
 
     @Override
-    public boolean confirmFile(Protocol.FileInfo fileInfo) throws Exception {
+    public boolean confirmFile(Protocol.FileInfo summary, List<Protocol.FileInfo> files)
+            throws Exception {
         NotificationManager manager = getSystemService(NotificationManager.class);
         if (!manager.areNotificationsEnabled()) {
             onStatus("Izinkan notifikasi supaya bisa menerima file");
@@ -145,7 +148,15 @@ public class ReceiverService extends Service implements FileReceiver.Listener {
         CompletableFuture<Boolean> answer = new CompletableFuture<>();
         pendingId = UUID.randomUUID().toString();
         pendingAnswer = answer;
-        String description = fileInfo.fileName() + " (" + fileInfo.sizeInBytes() + " byte)";
+        String description = summary.fileName() + " ("
+                + Protocol.formatSize(summary.sizeInBytes()) + ")";
+        StringBuilder details = new StringBuilder();
+        if (files.size() > 1) {
+            for (Protocol.FileInfo file : files) {
+                details.append(file.fileName())
+                        .append(" (").append(Protocol.formatSize(file.sizeInBytes())).append(")\n");
+            }
+        }
 
         manager.notify(REQUEST_ID, new NotificationCompat.Builder(this, "incoming")
                 .setSmallIcon(android.R.drawable.stat_sys_download)
@@ -156,8 +167,9 @@ public class ReceiverService extends Service implements FileReceiver.Listener {
                 .addAction(answerAction("Tolak", REJECT))
                 .setOngoing(true)
                 .build());
+        pendingDetails = details.toString();
         pendingText = description;
-        if (ui != null) ui.onApproval(pendingId, pendingText);
+        if (ui != null) ui.onApproval(pendingId, pendingText, pendingDetails);
         try {
             return answer.get(60, TimeUnit.SECONDS);
         } catch (TimeoutException noAnswer) {
@@ -166,7 +178,7 @@ public class ReceiverService extends Service implements FileReceiver.Listener {
             manager.cancel(REQUEST_ID);
             pendingAnswer = null;
             pendingText = null;
-            if (ui != null) ui.onApproval(null, null);
+            if (ui != null) ui.onApproval(null, null, null);
         }
     }
 

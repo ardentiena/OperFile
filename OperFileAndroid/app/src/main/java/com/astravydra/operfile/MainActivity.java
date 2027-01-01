@@ -167,19 +167,48 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
     }
 
     @Override
-    public void onApproval(String id, String description) {
+    public void onApproval(String id, String description, String details) {
         runOnUiThread(() -> {
             if (approvalDialog != null) approvalDialog.dismiss();
             approvalDialog = null;
             if (id == null || isDestroyed()) return;
-            approvalDialog = new AlertDialog.Builder(this)
+            AlertDialog.Builder builder = new AlertDialog.Builder(this)
                     .setTitle("Terima file?")
                     .setMessage(description)
                     .setPositiveButton("Terima", (dialog, which) -> ReceiverService.answer(id, true))
                     .setNegativeButton("Tolak", (dialog, which) -> ReceiverService.answer(id, false))
-                    .setCancelable(false)
-                    .show();
+                    .setCancelable(false);
+            if (!details.isEmpty()) builder.setView(detailsView(details));
+            approvalDialog = builder.show();
         });
+    }
+
+    private android.view.View detailsView(String details) {
+        int padding = (int) (24 * getResources().getDisplayMetrics().density);
+        int height = (int) (250 * getResources().getDisplayMetrics().density);
+
+        TextView list = new TextView(this);
+        list.setText(details);
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.addView(list);
+        scroll.setVisibility(android.view.View.GONE);
+
+        TextView toggle = new TextView(this);
+        toggle.setText("Lihat detail ▾");
+        toggle.setPadding(0, padding / 2, 0, padding / 2);
+        toggle.setOnClickListener(view -> {
+            boolean isHidden = scroll.getVisibility() == android.view.View.GONE;
+            scroll.setVisibility(isHidden ? android.view.View.VISIBLE : android.view.View.GONE);
+            toggle.setText(isHidden ? "Sembunyikan detail ▴" : "Lihat detail ▾");
+        });
+
+        android.widget.LinearLayout layout = new android.widget.LinearLayout(this);
+        layout.setOrientation(android.widget.LinearLayout.VERTICAL);
+        layout.setPadding(padding, 0, padding, 0);
+        layout.addView(toggle);
+        layout.addView(scroll, new android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT, height));
+        return layout;
     }
 
     @Override

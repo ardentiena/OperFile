@@ -227,4 +227,11 @@ public class Protocol {
         output.flush();
         if (!message.equals("VERSION|" + VERSION)) throw new VersionMismatchException();
     }
+
+    public static String formatSize(long bytes) {
+        if (bytes < 1000) return bytes + " byte";
+        if (bytes < 1_000_000) return String.format("%.1f KB", bytes / 1000.0);
+        if (bytes < 1_000_000_000) return String.format("%.1f MB", bytes / 1_000_000.0);
+        return String.format("%.2f GB", bytes / 1_000_000_000.0);
+    }
 }
