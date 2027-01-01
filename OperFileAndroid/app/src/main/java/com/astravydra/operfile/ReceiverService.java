@@ -20,9 +20,9 @@ public class ReceiverService extends Service implements FileReceiver.Listener {
         void onStatus(String message);
         void onProgress(int percent);
         void onRunningChanged(boolean isRunning);
-        void onFileStarted(long size);
+        void onFileStarted(String name, long size);
         void onApproval(String id, String description, String details);
-        void onReceived(boolean hasFile, Uri single, String location);
+        void onReceived(boolean hasFile, Uri single, String location, String summary);
     }
 
     private FileReceiver receiver;
@@ -36,6 +36,8 @@ public class ReceiverService extends Service implements FileReceiver.Listener {
     private static volatile Uri lastUri;
     private static volatile boolean hasFile;
     private static volatile String lastLocation;
+    private static volatile String lastSummary;
+    private static volatile String lastFileName = "";
     private volatile CompletableFuture<Boolean> pendingAnswer;
     private volatile String pendingId;
     private volatile String pendingText;
@@ -44,8 +46,8 @@ public class ReceiverService extends Service implements FileReceiver.Listener {
     public static void attach(Ui newUi) {
         ui = newUi;
         newUi.onStatus(lastStatus);
-        newUi.onFileStarted(lastFileSize);
-        newUi.onReceived(hasFile, lastUri, lastLocation);
+        newUi.onFileStarted(lastFileName, lastFileSize);
+        newUi.onReceived(hasFile, lastUri, lastLocation, lastSummary);
         newUi.onProgress(lastProgress);
         newUi.onRunningChanged(instance != null);
         ReceiverService service = instance;
@@ -75,22 +77,25 @@ public class ReceiverService extends Service implements FileReceiver.Listener {
     }
 
     @Override
-    public void onReceived(Uri single, String location) {
+    public void onReceived(Uri single, String location, String summary) {
+        lastSummary = summary;
         lastUri = single;
         lastLocation = location;
         hasFile = true;
         Ui current = ui;
-        if (current != null) current.onReceived(true, single, location);
+        if (current != null) current.onReceived(true, single, location, summary);
     }
 
     @Override
-    public void onFileStarted(long size) {
+    public void onFileStarted(String name, long size) {
+        lastFileName = name;
+        hasFile = false;
         lastFileSize = size;
         hasFile = false;
         Ui current = ui;
         if (current != null){
-            current.onFileStarted(size);
-            current.onReceived(false, null, null);
+            current.onFileStarted(name, size);
+            current.onReceived(false, null, null, null);
         }
     }
 

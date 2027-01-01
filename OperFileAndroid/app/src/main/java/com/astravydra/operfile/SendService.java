@@ -17,7 +17,8 @@ public class SendService extends Service {
     public interface Ui {
         void onStatus(String message);
         void onSendProgress(int percent);
-        void onSendFileStarted(long size);
+        void onSendFileStarted(String name, long size);
+        void onSent(String summary);
     }
 
     private static final String CANCEL = "cancel";
@@ -27,6 +28,8 @@ public class SendService extends Service {
     private static volatile String lastStatus;
     private static volatile int lastProgress = -1;
     private static volatile long lastFileSize;
+    private static volatile String lastFileName = "";
+    private static volatile String lastSummary;
 
     private volatile FileSender sender;
     private PowerManager.WakeLock wakeLock;
@@ -50,11 +53,12 @@ public class SendService extends Service {
     static void attach(Ui newUi) {
         ui = newUi;
         if (instance == null) {
+            if (lastSummary != null) newUi.onSent(lastSummary);
             newUi.onSendProgress(-1);
             return;
         }
         newUi.onStatus(lastStatus);
-        newUi.onSendFileStarted(lastFileSize);
+        newUi.onSendFileStarted(lastFileName, lastFileSize);
         newUi.onSendProgress(lastProgress);
     }
 
@@ -111,7 +115,9 @@ public class SendService extends Service {
         String manualIp = intent.getStringExtra("ip");
 
         instance = this;
-        sender = new FileSender(this, pairing, this::onStatus, this::onProgress, this::onFileStarted);
+        sender = new FileSender(this, pairing, this::onStatus, this::onProgress, this::onFileStarted,
+                this::onSent);
+        lastSummary = null;
         wakeLock = getSystemService(PowerManager.class)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "OperFile:send");
         wakeLock.acquire(2 * 60 * 60 * 1000L);
@@ -130,11 +136,18 @@ public class SendService extends Service {
         if (current != null) current.onStatus(message);
     }
 
-    private void onFileStarted(long size) {
+    private void onSent(String summary) {
+        lastSummary = summary;
+        Ui current = ui;
+        if (current != null) current.onSent(summary);
+    }
+
+    private void onFileStarted(String name, long size) {
+        lastFileName = name;
         lastFileSize = size;
         rate = new TransferRate();
         Ui current = ui;
-        if (current != null) current.onSendFileStarted(size);
+        if (current != null) current.onSendFileStarted(name, size);
     }
 
     private void onProgress(int percent) {

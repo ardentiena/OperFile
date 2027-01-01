@@ -20,8 +20,8 @@ public class FileReceiver implements Runnable {
         void onStatus(String message);
         boolean confirmFile(Protocol.FileInfo summary, List<Protocol.FileInfo> files) throws Exception;
         void onProgress(int percent);
-        void onFileStarted(long size);
-        void onReceived(Uri single, String location);
+        void onFileStarted(String name, long size);
+        void onReceived(Uri single, String location, String summary);
     }
 
     private final Context context;
@@ -142,7 +142,7 @@ public class FileReceiver implements Runnable {
                     for (String part : parts.subList(1, parts.size() - 1)) subfolder.append('/').append(part);
                     name = parts.get(parts.size() - 1);
                 }
-                listener.onFileStarted(fileInfo.sizeInBytes());
+                listener.onFileStarted(fileInfo.fileName(), fileInfo.sizeInBytes());
                 Path temporaryFile = Protocol.receiveFileContent(input, output,
                         context.getCacheDir().toPath(),
                         new Protocol.FileInfo(name, fileInfo.sizeInBytes()),
@@ -161,7 +161,8 @@ public class FileReceiver implements Runnable {
             if (folders.size() == 1 && files.stream().allMatch(file -> file.fileName().contains("/"))) {
                 location += "/folders/" + folders.values().iterator().next();
             }
-            listener.onReceived(files.size() == 1 ? lastSaved : null, location);
+            listener.onReceived(files.size() == 1 ? lastSaved : null, location,
+                    summary.fileName() + " • " + Protocol.formatSize(summary.sizeInBytes()));
         } catch (Exception e) {
             String reason = isCancelled ? "Dibatalkan." : ErrorMessages.from(e);
             listener.onStatus(reason + " " + saved + " dari " + files.size() + " file tersimpan.");

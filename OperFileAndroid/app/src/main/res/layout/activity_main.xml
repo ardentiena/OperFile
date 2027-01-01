@@ -58,6 +58,7 @@
                     <TextView android:id="@+id/sendTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="↑ Mengirim" android:textStyle="bold" android:textColor="?attr/colorPrimary" />
                     <Button android:id="@+id/sendCancelButton" style="@style/Widget.Material3.Button.TonalButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Batal" android:textColor="@color/of_danger" app:backgroundTint="@color/of_danger_bg" />
                 </LinearLayout>
+                <TextView android:id="@+id/sendFileName" android:layout_width="match_parent" android:layout_height="wrap_content" android:textStyle="bold" android:textSize="15sp" />
                 <ProgressBar android:id="@+id/sendProgressBar" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="100" android:progressTint="?attr/colorPrimary" android:indeterminateTint="?attr/colorPrimary" />
                 <TextView android:id="@+id/sendRateText" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="12sp" />
             </LinearLayout>
@@ -68,20 +69,21 @@
                 <TextView android:id="@+id/receiveTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="↓ Menerima" android:textStyle="bold" android:textColor="?attr/colorPrimary" />
                 <Button android:id="@+id/receiveCancelButton" style="@style/Widget.Material3.Button.TonalButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Batal" android:textColor="@color/of_danger" app:backgroundTint="@color/of_danger_bg" />
             </LinearLayout>
+            <TextView android:id="@+id/receiveFileName" android:layout_width="match_parent" android:layout_height="wrap_content" android:textStyle="bold" android:textSize="15sp" />
             <ProgressBar android:id="@+id/receiveProgressBar" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="100" android:progressTint="?attr/colorPrimary" android:indeterminateTint="?attr/colorPrimary" />
             <TextView android:id="@+id/receiveRateText" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="12sp" />
+            <LinearLayout
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="12dp">
+                <Button android:id="@+id/openButton"
+                    android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1"
+                    android:layout_marginEnd="6dp" android:text="Buka File" android:visibility="gone" />
+                <Button android:id="@+id/locationButton"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1"
+                    android:text="Buka Lokasi" android:visibility="gone" />
+            </LinearLayout>
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
-        <LinearLayout
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:layout_marginTop="12dp">
-            <Button android:id="@+id/openButton"
-                android:layout_width="0dp" android:layout_height="56dp" android:layout_weight="1"
-                android:layout_marginEnd="6dp" android:text="Buka File" android:visibility="gone" />
-            <Button android:id="@+id/locationButton"
-                style="@style/Widget.Material3.Button.TonalButton"
-                android:layout_width="0dp" android:layout_height="56dp" android:layout_weight="1"
-                android:text="Buka Lokasi" android:visibility="gone" />
-        </LinearLayout>
     </LinearLayout>
 </ScrollView>

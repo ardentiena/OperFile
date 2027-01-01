@@ -34,6 +34,7 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
     private static class Meter {
         long size;
         TransferRate rate = new TransferRate();
+        boolean isDone;
     }
 
     private TextView statusText;
@@ -58,21 +59,59 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
             });
 
     @Override
-    public void onFileStarted(long size) {
-        startMeter(receiveMeter, size, R.id.receiveRateText);
+    public void onFileStarted(String name, long size) {
+        startMeter(receiveMeter, name, size);
     }
 
     @Override
-    public void onSendFileStarted(long size) {
-        startMeter(sendMeter, size, R.id.sendRateText);
+    public void onSendFileStarted(String name, long size) {
+        startMeter(sendMeter, name, size);
     }
 
-    private void startMeter(Meter meter, long size, int textId) {
+    @Override
+    public void onSent(String summary) {
+        runOnUiThread(() -> showDone(sendMeter, summary));
+    }
+
+    private void startMeter(Meter meter, String name, long size) {
         runOnUiThread(() -> {
             meter.size = size;
             meter.rate = new TransferRate();
-            ((android.widget.TextView) findViewById(textId)).setText("");
+            showActive(meter, name);
         });
+    }
+
+    private void showActive(Meter meter, String name) {
+        meter.isDone = false;
+        boolean isSend = meter == sendMeter;
+        ((TextView) findViewById(isSend ? R.id.sendFileName : R.id.receiveFileName)).setText(name);
+        ((TextView) findViewById(isSend ? R.id.sendRateText : R.id.receiveRateText)).setText("");
+        setCardMode(isSend, android.view.View.VISIBLE);
+        if (!isSend) {
+            findViewById(R.id.openButton).setVisibility(android.view.View.GONE);
+            findViewById(R.id.locationButton).setVisibility(android.view.View.GONE);
+        }
+    }
+
+    private void showDone(Meter meter, String summary) {
+        meter.isDone = true;
+        boolean isSend = meter == sendMeter;
+        ((TextView) findViewById(isSend ? R.id.sendFileName : R.id.receiveFileName)).setText(summary);
+        ((TextView) findViewById(isSend ? R.id.sendTitle : R.id.receiveTitle))
+                .setText(isSend ? "✓ Terkirim" : "✓ Diterima");
+        setCardMode(isSend, android.view.View.GONE);
+        findViewById(isSend ? R.id.sendProgressBox : R.id.receiveProgressBox)
+                .setVisibility(android.view.View.VISIBLE);
+    }
+
+    private void setCardMode(boolean isSend, int visibility) {
+        findViewById(isSend ? R.id.sendProgressBar : R.id.receiveProgressBar).setVisibility(visibility);
+        findViewById(isSend ? R.id.sendCancelButton : R.id.receiveCancelButton).setVisibility(visibility);
+        findViewById(isSend ? R.id.sendRateText : R.id.receiveRateText).setVisibility(visibility);
+        if (visibility == android.view.View.VISIBLE) {
+            ((TextView) findViewById(isSend ? R.id.sendTitle : R.id.receiveTitle))
+                    .setText(isSend ? "↑ Mengirim" : "↓ Menerima");
+        }
     }
 
     private void showRate(int percent, Meter meter, int textId) {
@@ -238,8 +277,9 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
     }
 
     @Override
-    public void onReceived(boolean hasFile, android.net.Uri single, String location) {
+    public void onReceived(boolean hasFile, android.net.Uri single, String location, String summary) {
         runOnUiThread(() -> {
+            if (hasFile) showDone(receiveMeter, summary);
             android.view.View open = findViewById(R.id.openButton);
             android.view.View folder = findViewById(R.id.locationButton);
             open.setVisibility(hasFile && single != null ? android.view.View.VISIBLE : android.view.View.GONE);
@@ -304,8 +344,13 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
 
     private void showProgress(int percent, int boxId, int barId) {
         runOnUiThread(() -> {
-            findViewById(boxId).setVisibility(percent == -1
-                    ? android.view.View.GONE : android.view.View.VISIBLE);
+            Meter meter = boxId == R.id.sendProgressBox ? sendMeter : receiveMeter;
+            if (percent == -1) {
+                if (!meter.isDone) findViewById(boxId).setVisibility(android.view.View.GONE);
+                return;
+            }
+            if (meter.isDone) showActive(meter, "");
+            findViewById(boxId).setVisibility(android.view.View.VISIBLE);
             ProgressBar bar = findViewById(barId);
             bar.setIndeterminate(percent == -2);
             if (percent >= 0) {
@@ -382,7 +427,7 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
                         .setNegativeButton("Batal", null)
                         .show())
                 .setNeutralButton("Tutup", null)
-                .show();    
+                .show();
     }
 
     private void showRename(LaptopStore.Laptop laptop) {
