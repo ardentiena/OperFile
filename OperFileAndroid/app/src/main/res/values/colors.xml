@@ -1,5 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="black">#FF000000</color>
-    <color name="white">#FFFFFFFF</color>
+    <color name="of_primary">#0D9488</color>
+    <color name="of_on_primary">#FFFFFF</color>
+    <color name="of_primary_container">#CCFBF1</color>
+    <color name="of_on_primary_container">#115E59</color>
+    <color name="of_secondary_container">#E2E8F0</color>
+    <color name="of_on_secondary_container">#1E293B</color>
+    <color name="of_background">#F8FAFC</color>
+    <color name="of_surface">#FFFFFF</color>
+    <color name="of_surface_variant">#F1F5F9</color>
+    <color name="of_text_primary">#0F172A</color>
+    <color name="of_text_secondary">#475569</color>
+    <color name="of_text_muted">#64748B</color>
+    <color name="of_outline">#CBD5E1</color>
+    <color name="of_divider">#E2E8F0</color>
+    <color name="of_success">#15803D</color>
+    <color name="of_success_bg">#DCFCE7</color>
+    <color name="of_warning">#B45309</color>
+    <color name="of_warning_bg">#FEF3C7</color>
+    <color name="of_danger">#DC2626</color>
+    <color name="of_danger_bg">#FEE2E2</color>
 </resources>
