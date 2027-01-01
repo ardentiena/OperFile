@@ -24,7 +24,7 @@ import com.patrick.operfile.core.TransferRate;
 
 import java.util.*;
 
-public class MainActivity extends AppCompatActivity implements ReceiverService.Ui {
+public class MainActivity extends AppCompatActivity implements ReceiverService.Ui, SendService.Ui {
     private static class Meter {
         long size;
         TransferRate rate = new TransferRate();
@@ -33,7 +33,6 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
     private TextView statusText;
     private EditText ipInput;
     private Pairing pairing;
-    private FileSender sender;
     private String selectedFingerprint;
     private AlertDialog approvalDialog;
     private final Meter sendMeter = new Meter();
@@ -42,21 +41,13 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
             registerForActivityResult(new ActivityResultContracts.GetMultipleContents(), uris -> {
                 if (uris.isEmpty()) return;
                 String manualIp = ipInput.getText().toString().trim();
-                for (LaptopStore.Laptop laptop : pairing.laptops()) {
-                    if (laptop.fingerprint().equals(selectedFingerprint)) {
-                        new Thread(() -> sender.send(uris, laptop, manualIp)).start();
-                    }
-                }
+                SendService.start(this, uris, false, selectedFingerprint, manualIp);
             });
     private final ActivityResultLauncher<android.net.Uri> folderPicker =
             registerForActivityResult(new ActivityResultContracts.OpenDocumentTree(), tree -> {
                 if (tree == null) return;
                 String manualIp = ipInput.getText().toString().trim();
-                for (LaptopStore.Laptop laptop : pairing.laptops()) {
-                    if (laptop.fingerprint().equals(selectedFingerprint)) {
-                        new Thread(() -> sender.sendFolder(tree, laptop, manualIp)).start();
-                    }
-                }
+                SendService.start(this, List.of(tree), true, selectedFingerprint, manualIp);
             });
 
     @Override
@@ -64,7 +55,8 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
         startMeter(receiveMeter, size, R.id.receiveRateText);
     }
 
-    private void onSendFileStarted(long size) {
+    @Override
+    public void onSendFileStarted(long size) {
         startMeter(sendMeter, size, R.id.sendRateText);
     }
 
@@ -98,13 +90,6 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
         statusText = findViewById(R.id.statusText);
         ipInput = findViewById(R.id.ipInput);
         pairing = new Pairing(this);
-        sender = new FileSender(
-                this,
-                pairing,
-                this::onStatus,
-                this::onSendProgress,
-                this::onSendFileStarted
-        );
 
         if (savedInstanceState != null) selectedFingerprint = savedInstanceState.getString("selected");
 
@@ -118,8 +103,7 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
         findViewById(R.id.advancedButton).setOnClickListener(view -> ipInput.setVisibility(
                 ipInput.getVisibility() == android.view.View.GONE
                         ? android.view.View.VISIBLE : android.view.View.GONE));
-        findViewById(R.id.sendCancelButton).setOnClickListener(view ->
-                new Thread(sender::cancel).start());
+        findViewById(R.id.sendCancelButton).setOnClickListener(view -> SendService.cancel());
         findViewById(R.id.receiveCancelButton).setOnClickListener(view ->
                 ReceiverService.cancelTransfer());
         findViewById(R.id.sendFolderButton).setOnClickListener(view -> chooseLaptop("Kirim ke", laptop -> {
@@ -151,12 +135,14 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
     protected void onStart() {
         super.onStart();
         ReceiverService.attach(this);
+        SendService.attach(this);
     }
 
     @Override
     protected void onStop() {
         if(approvalDialog != null) approvalDialog.dismiss();
         ReceiverService.detach();
+        SendService.detach();
         super.onStop();
     }
 
@@ -217,7 +203,8 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
         showRate(percent, receiveMeter, R.id.receiveRateText);
     }
 
-    private void onSendProgress(int percent) {
+    @Override
+    public void onSendProgress(int percent) {
         showProgress(percent, R.id.sendProgressBox, R.id.sendProgressBar);
         showRate(percent, sendMeter, R.id.sendRateText);
     }
