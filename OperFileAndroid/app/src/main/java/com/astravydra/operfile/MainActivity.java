@@ -14,6 +14,7 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.IntentCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -124,6 +125,8 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
         if (savedInstanceState == null) {
             startForegroundService(new Intent(this, ReceiverService.class));
         }
+
+        if(savedInstanceState == null) handleShare(getIntent());
     }
 
     @Override
@@ -308,5 +311,29 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
                 })
                 .setNegativeButton("Batal", null)
                 .show();
+    }
+
+    private void handleShare(Intent intent) {
+        String action = intent.getAction();
+        List<android.net.Uri> shared = new ArrayList<>();
+        if (Intent.ACTION_SEND.equals(action)) {
+            android.net.Uri uri = IntentCompat.getParcelableExtra(
+                    intent, Intent.EXTRA_STREAM, android.net.Uri.class);
+            if (uri != null) shared.add(uri);
+        } else if (Intent.ACTION_SEND_MULTIPLE.equals(action)) {
+            List<android.net.Uri> uris = IntentCompat.getParcelableArrayListExtra(
+                    intent, Intent.EXTRA_STREAM, android.net.Uri.class);
+            if (uris != null) shared.addAll(uris);
+        } else {
+            return;
+        }
+        shared.removeIf(uri -> uri == null || !"content".equals(uri.getScheme()));
+        if (shared.isEmpty()) {
+            onStatus("Hanya file yang bisa dikirim");
+            return;
+        }
+        chooseLaptop("Kirim " + shared.size() + " file ke", laptop ->
+                SendService.start(this, shared, false, laptop.fingerprint(),
+                        ipInput.getText().toString().trim()));
     }
 }

@@ -175,8 +175,11 @@ public class SendService extends Service {
     }
 
     private void finishSending() {
-        getSystemService(NotificationManager.class)
-                .notify(RESULT_ID, builder(lastStatus).setAutoCancel(true).build());
+        getSystemService(NotificationManager.class).notify(RESULT_ID,
+                builder(lastStatus)
+                        .setSmallIcon(android.R.drawable.stat_sys_upload_done)
+                        .setAutoCancel(true)
+                        .build());
         stopForeground(STOP_FOREGROUND_REMOVE);
         stopSelf();
     }
