@@ -5,6 +5,7 @@ import com.patrick.operfile.core.Protocol;
 import android.app.*;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.net.Uri;
 import android.os.IBinder;
 
 import androidx.core.app.NotificationCompat;
@@ -19,8 +20,9 @@ public class ReceiverService extends Service implements FileReceiver.Listener {
         void onStatus(String message);
         void onProgress(int percent);
         void onRunningChanged(boolean isRunning);
-        void onFileStarted(long size);
+        void onFileStarted(String name, long size);
         void onApproval(String id, String description, String details);
+        void onReceived(boolean hasFile, Uri single, String location, String summary);
     }
 
     private FileReceiver receiver;
@@ -31,6 +33,11 @@ public class ReceiverService extends Service implements FileReceiver.Listener {
     private static volatile String lastStatus = "Penerimaan mati";
     private static volatile int lastProgress = -1;
     private static volatile long lastFileSize;
+    private static volatile Uri lastUri;
+    private static volatile boolean hasFile;
+    private static volatile String lastLocation;
+    private static volatile String lastSummary;
+    private static volatile String lastFileName = "";
     private volatile CompletableFuture<Boolean> pendingAnswer;
     private volatile String pendingId;
     private volatile String pendingText;
@@ -39,7 +46,8 @@ public class ReceiverService extends Service implements FileReceiver.Listener {
     public static void attach(Ui newUi) {
         ui = newUi;
         newUi.onStatus(lastStatus);
-        newUi.onFileStarted(lastFileSize);
+        newUi.onFileStarted(lastFileName, lastFileSize);
+        newUi.onReceived(hasFile, lastUri, lastLocation, lastSummary);
         newUi.onProgress(lastProgress);
         newUi.onRunningChanged(instance != null);
         ReceiverService service = instance;
@@ -69,10 +77,26 @@ public class ReceiverService extends Service implements FileReceiver.Listener {
     }
 
     @Override
-    public void onFileStarted(long size) {
-        lastFileSize = size;
+    public void onReceived(Uri single, String location, String summary) {
+        lastSummary = summary;
+        lastUri = single;
+        lastLocation = location;
+        hasFile = true;
         Ui current = ui;
-        if (current != null) current.onFileStarted(size);
+        if (current != null) current.onReceived(true, single, location, summary);
+    }
+
+    @Override
+    public void onFileStarted(String name, long size) {
+        lastFileName = name;
+        hasFile = false;
+        lastFileSize = size;
+        hasFile = false;
+        Ui current = ui;
+        if (current != null){
+            current.onFileStarted(name, size);
+            current.onReceived(false, null, null, null);
+        }
     }
 
     @Override
@@ -110,7 +134,8 @@ public class ReceiverService extends Service implements FileReceiver.Listener {
 
     private Notification statusNotification(String message) {
         return new NotificationCompat.Builder(this, "status")
-                .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setSmallIcon(R.drawable.ic_stat_operfile)
+                .setColor(getColor(R.color.of_primary))
                 .setContentTitle("OperFile")
                 .setContentText(message)
                 .setContentIntent(openAppIntent())
@@ -171,8 +196,11 @@ public class ReceiverService extends Service implements FileReceiver.Listener {
         pendingText = description;
         if (ui != null) ui.onApproval(pendingId, pendingText, pendingDetails);
         try {
-            return answer.get(60, TimeUnit.SECONDS);
+            boolean isAccepted = answer.get(60, TimeUnit.SECONDS);
+            if (!isAccepted) onStatus("Anda menolak file masuk");
+            return isAccepted;
         } catch (TimeoutException noAnswer) {
+            onStatus("Permintaan file kedaluwarsa karena tidak dijawab");
             return false;
         } finally {
             manager.cancel(REQUEST_ID);

@@ -17,7 +17,8 @@ import java.nio.file.*;
 import java.util.*;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
-import java.util.function.LongConsumer;
+import java.util.function.BiConsumer;
+import java.util.stream.Collectors;
 
 import javax.net.ssl.SSLSocket;
 
@@ -26,7 +27,8 @@ public class FileSender {
     private final Pairing pairing;
     private final Consumer<String> status;
     private final IntConsumer progress;
-    private final LongConsumer fileStarted;
+    private final BiConsumer<String, Long> fileStarted;
+    private final Consumer<String> sentSummary;
     private volatile SSLSocket activeSocket;
     private volatile boolean isCancelled;
     private volatile boolean isSending;
@@ -34,12 +36,14 @@ public class FileSender {
     private volatile long lastActivity;
     private volatile int sentPercent;
 
-    public FileSender(Context context, Pairing pairing, Consumer<String> status, IntConsumer progress, LongConsumer fileStarted) {
+    public FileSender(Context context, Pairing pairing, Consumer<String> status, IntConsumer progress, BiConsumer<String, Long> fileStarted,
+                      Consumer<String> sentSummary) {
         this.context = context.getApplicationContext();
         this.pairing = pairing;
         this.status = status;
         this.progress = progress;
         this.fileStarted = fileStarted;
+        this.sentSummary = sentSummary;
     }
 
     private interface Source {
@@ -176,7 +180,7 @@ public class FileSender {
             if (answer != Protocol.Answer.ACCEPTED) {
                 status.accept(answer == Protocol.Answer.NO_SPACE
                         ? "Ruang penyimpanan " + laptop.name() + " tidak cukup"
-                        : "Ditolak laptop");
+                        : "Ditolak atau tidak dijawab oleh " + laptop.name());
                 return;
             }
             sentPercent = 0;
@@ -189,7 +193,7 @@ public class FileSender {
                 lastActivity = System.currentTimeMillis();
                 status.accept("Mengirim " + file.name()
                         + " (" + (sent + 1) + "/" + files.size() + ")...");
-                fileStarted.accept(file.size());
+                fileStarted.accept(file.name(), file.size());
                 Protocol.sendFileContent(file, output, input, percent -> {
                     sentPercent = percent;
                     progress.accept(percent);
@@ -197,10 +201,16 @@ public class FileSender {
                 sent++;
             }
             status.accept(sent + " file terkirim");
+            Protocol.FileInfo summary = Protocol.summarize(files.stream()
+                    .map(file -> new Protocol.FileInfo(file.name(), file.size()))
+                    .collect(Collectors.toList()));
+            sentSummary.accept(summary.fileName() + " • " + Protocol.formatSize(summary.sizeInBytes()));
         } catch (Exception e) {
             String reason = isCancelled ? "Dibatalkan."
                     : isStalled ? "Koneksi terputus." : ErrorMessages.from(e);
-            status.accept(reason + " " + sent + " dari " + files.size() + " file terkirim.");
+            status.accept(isSending
+                    ? reason + " " + sent + " dari " + files.size() + " file terkirim."
+                    : reason);
         } finally {
             activeSocket = null;
             isSending = false;

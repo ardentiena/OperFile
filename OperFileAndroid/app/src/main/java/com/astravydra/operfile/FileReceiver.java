@@ -20,7 +20,8 @@ public class FileReceiver implements Runnable {
         void onStatus(String message);
         boolean confirmFile(Protocol.FileInfo summary, List<Protocol.FileInfo> files) throws Exception;
         void onProgress(int percent);
-        void onFileStarted(long size);
+        void onFileStarted(String name, long size);
+        void onReceived(Uri single, String location, String summary);
     }
 
     private final Context context;
@@ -45,8 +46,8 @@ public class FileReceiver implements Runnable {
         try (SSLServerSocket openedServer = pairing.createServerSocket()) {
             server = openedServer;
             if (isStopped) return;
-            listener.onStatus("Menunggu di port 5050"
-                    + (pairing.isPaired() ? " (sudah pairing)" : " (belum pairing)"));
+            listener.onStatus(pairing.isPaired() ? "Siap menerima file"
+                    : "Belum terhubung. Scan QR di laptop");
             new Thread(new PhoneAnnouncer(openedServer)).start();
 
             while (!openedServer.isClosed()) {
@@ -116,11 +117,11 @@ public class FileReceiver implements Runnable {
         boolean isAccepted = listener.confirmFile(summary, files);
         Protocol.sendAnswer(isAccepted ? Protocol.Answer.ACCEPTED : Protocol.Answer.REJECTED, output);
         if (!isAccepted) {
-            listener.onStatus("Ditolak");
             return;
         }
 
         java.util.Map<String, String> folders = new java.util.HashMap<>();
+        Uri lastSaved = null;
         int saved = 0;
         isReceiving = true;
         try {
@@ -140,14 +141,14 @@ public class FileReceiver implements Runnable {
                     for (String part : parts.subList(1, parts.size() - 1)) subfolder.append('/').append(part);
                     name = parts.get(parts.size() - 1);
                 }
-                listener.onFileStarted(fileInfo.sizeInBytes());
+                listener.onFileStarted(fileInfo.fileName(), fileInfo.sizeInBytes());
                 Path temporaryFile = Protocol.receiveFileContent(input, output,
                         context.getCacheDir().toPath(),
                         new Protocol.FileInfo(name, fileInfo.sizeInBytes()),
                         listener::onProgress, () -> isCancelled);
                 listener.onProgress(-2);
                 try {
-                    saveToDownloads(temporaryFile, subfolder.toString());
+                    lastSaved = saveToDownloads(temporaryFile, subfolder.toString());
                 } finally {
                     Files.deleteIfExists(temporaryFile);
                 }
@@ -155,6 +156,12 @@ public class FileReceiver implements Runnable {
                 saved++;
             }
             listener.onStatus(saved + " file tersimpan di Download/OperFile");
+            String location = "Download/OperFile";
+            if (folders.size() == 1 && files.stream().allMatch(file -> file.fileName().contains("/"))) {
+                location += "/folders/" + folders.values().iterator().next();
+            }
+            listener.onReceived(files.size() == 1 ? lastSaved : null, location,
+                    summary.fileName() + " • " + Protocol.formatSize(summary.sizeInBytes()));
         } catch (Exception e) {
             String reason = isCancelled ? "Dibatalkan." : ErrorMessages.from(e);
             listener.onStatus(reason + " " + saved + " dari " + files.size() + " file tersimpan.");
@@ -175,27 +182,47 @@ public class FileReceiver implements Runnable {
         throw new IOException("Terlalu banyak folder bernama " + name);
     }
 
-    private void saveToDownloads(Path receivedFile, String subfolder) throws IOException {
+    private Uri saveToDownloads(Path receivedFile, String subfolder) throws IOException {
+        String originalName = receivedFile.getFileName().toString();
+        try {
+            return writeToDownloads(receivedFile, originalName, subfolder);
+        } catch (IllegalStateException nameExhausted) {
+            int extensionStart = originalName.lastIndexOf('.');
+            String baseName = extensionStart > 0 ? originalName.substring(0, extensionStart) : originalName;
+            String extension = extensionStart > 0 ? originalName.substring(extensionStart) : "";
+            String timestampedName = baseName + "_" + System.currentTimeMillis() + extension;
+            return writeToDownloads(receivedFile, timestampedName, subfolder);
+        }
+    }
+
+    private Uri writeToDownloads(Path receivedFile, String displayName, String subfolder) throws IOException {
         ContentResolver resolver = context.getContentResolver();
         ContentValues details = new ContentValues();
-        details.put(MediaStore.Downloads.DISPLAY_NAME, receivedFile.getFileName().toString());
-        details.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/OperFile");
-        details.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/OperFile" + subfolder);
+        details.put(MediaStore.Downloads.DISPLAY_NAME, displayName);
+        details.put(MediaStore.Downloads.RELATIVE_PATH,
+                Environment.DIRECTORY_DOWNLOADS + "/OperFile" + subfolder);
         details.put(MediaStore.Downloads.IS_PENDING, 1);
 
-        Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, details);
-        if (uri == null) throw new IOException("Gagal membuat file di Download");
+        Uri savedUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, details);
+        if (savedUri == null) throw new IOException("Gagal membuat file di Download");
 
-        try (OutputStream output = resolver.openOutputStream(uri)) {
-            if (output == null) throw new IOException("Gagal membuka file di Download");
-            Files.copy(receivedFile, output);
-        } catch (IOException e) {
-            resolver.delete(uri, null, null);
-            throw e;
+        try (OutputStream fileOutput = resolver.openOutputStream(savedUri)) {
+            if (fileOutput == null) throw new IOException("Gagal membuka file di Download");
+            Files.copy(receivedFile, fileOutput);
+        } catch (IOException | RuntimeException failure) {
+            resolver.delete(savedUri, null, null);
+            throw failure;
         }
+
         ContentValues finished = new ContentValues();
         finished.put(MediaStore.Downloads.IS_PENDING, 0);
-        resolver.update(uri, finished, null, null);
+        try {
+            resolver.update(savedUri, finished, null, null);
+        } catch (RuntimeException failure) {
+            resolver.delete(savedUri, null, null);
+            throw failure;
+        }
+        return savedUri;
     }
 
     public void cancel() {

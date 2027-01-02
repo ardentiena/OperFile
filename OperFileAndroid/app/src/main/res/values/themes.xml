@@ -1,8 +1,22 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Base application theme. -->
     <style name="Base.Theme.OperFile" parent="Theme.Material3.DayNight.NoActionBar">
-        <!-- Customize your light theme here. -->
-        <!-- <item name="colorPrimary">@color/my_light_primary</item> -->
+        <item name="colorPrimary">@color/of_primary</item>
+        <item name="colorOnPrimary">@color/of_on_primary</item>
+        <item name="colorPrimaryContainer">@color/of_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/of_on_primary_container</item>
+        <item name="colorSecondaryContainer">@color/of_secondary_container</item>
+        <item name="colorOnSecondaryContainer">@color/of_on_secondary_container</item>
+        <item name="android:colorBackground">@color/of_background</item>
+        <item name="colorSurface">@color/of_surface</item>
+        <item name="colorSurfaceContainer">@color/of_surface</item>
+        <item name="colorSurfaceContainerHigh">@color/of_surface</item>
+        <item name="colorSurfaceVariant">@color/of_surface_variant</item>
+        <item name="colorOnSurface">@color/of_text_primary</item>
+        <item name="colorOnSurfaceVariant">@color/of_text_secondary</item>
+        <item name="colorOutline">@color/of_outline</item>
+        <item name="colorError">@color/of_danger</item>
+        <item name="colorErrorContainer">@color/of_danger_bg</item>
     </style>
 
     <style name="Theme.OperFile" parent="Base.Theme.OperFile" />

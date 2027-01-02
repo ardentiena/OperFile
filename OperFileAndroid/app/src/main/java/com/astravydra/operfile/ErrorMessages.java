@@ -37,10 +37,24 @@ public class ErrorMessages {
         if (error instanceof BindException) {
             return "OperFile mungkin sudah berjalan. Tutup aplikasi, lalu buka lagi.";
         }
+        if (error instanceof java.net.ConnectException || error instanceof java.net.NoRouteToHostException
+                || error instanceof java.net.UnknownHostException) {
+            return "Tidak bisa terhubung. Pastikan satu Wi-Fi dan aplikasi tujuan terbuka.";
+        }
+        String detail = String.valueOf(error.getMessage());
+        if (detail.contains("ENOSPC") || detail.contains("No space left") || detail.contains("not enough space")) {
+            return "Ruang penyimpanan penuh. Kosongkan ruang lalu coba lagi.";
+        }
+        if (error instanceof java.io.FileNotFoundException || error instanceof java.nio.file.NoSuchFileException) {
+            return "File tidak ditemukan atau tidak bisa dibaca. Pilih file lagi.";
+        }
         if (error instanceof EOFException || error instanceof SocketException
                 || error instanceof SSLException) {
             return "Transfer terhenti. Mungkin dibatalkan di perangkat lain, atau jaringan terputus.";
         }
-        return "Terjadi kesalahan. Coba lagi, dan cek ruang penyimpanan.";
+        if (error.getClass() == IOException.class && error.getMessage() != null) {
+            return "Gagal memproses file: " + error.getMessage();
+        }
+        return "Terjadi kesalahan tak terduga (" + error.getClass().getSimpleName() + "). Coba lagi.";
     }
 }

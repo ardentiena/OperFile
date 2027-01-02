@@ -16,10 +16,11 @@ import java.util.concurrent.Semaphore;
 public class FileReceiver implements Runnable {
     public interface Listener {
         void onStatus(String message);
-        boolean confirmFile(Protocol.FileInfo summary, List<Protocol.FileInfo> files) throws Exception;
+        boolean confirmFile(String senderName, Protocol.FileInfo summary, List<Protocol.FileInfo> files) throws Exception;
         void onPaired(String phoneIp);
         void onProgress(int percent);
-        void onFileStarted(long size);
+        void onFileStarted(String name, long size);
+        void onReceived(Path single, Path location, String summary);
 
     }
 
@@ -102,7 +103,7 @@ public class FileReceiver implements Runnable {
                     new DeviceStore.Device(fingerprint, phoneName, phoneIp));
             output.writeBoolean(isValid);
             if(isValid){
-                output.writeUTF(InetAddress.getLocalHost().getHostAddress());
+                output.writeUTF("Laptop");
                 listener.onPaired(phoneIp);
             }
             return;
@@ -122,14 +123,20 @@ public class FileReceiver implements Runnable {
             listener.onStatus("Ditolak. Ruang penyimpanan tidak cukup");
             return;
         }
-        boolean isAccepted = listener.confirmFile(summary, files);
+        String senderName = pairing.devices().stream()
+                .filter(device -> device.fingerprint().equals(fingerprint))
+                .map(DeviceStore.Device::name)
+                .findFirst()
+                .orElse("HP");
+        boolean isAccepted = listener.confirmFile(senderName, summary, files);
         Protocol.sendAnswer(isAccepted ? Protocol.Answer.ACCEPTED : Protocol.Answer.REJECTED, output);
         if (!isAccepted) {
-            listener.onStatus("Ditolak");
+            listener.onStatus("Anda menolak file dari " + senderName);
             return;
         }
         Map<String, Path> folders = new HashMap<>();
         int saved = 0;
+        Path lastSaved = null;
         isReceiving = true;
         try {
             for (Protocol.FileInfo fileInfo : files) {
@@ -151,14 +158,21 @@ public class FileReceiver implements Runnable {
                 } else {
                     folder = saveLocation.folderFor(name);
                 }
-                listener.onFileStarted(fileInfo.sizeInBytes());
-                Protocol.receiveFileContent(input, output, folder,
+                listener.onFileStarted(fileInfo.fileName(), fileInfo.sizeInBytes());
+                lastSaved = Protocol.receiveFileContent(input, output, folder,
                         new Protocol.FileInfo(name, fileInfo.sizeInBytes()),
                         listener::onProgress, () -> isCancelled);
                 output.writeByte(Protocol.SAVED);
                 saved++;
             }
             listener.onStatus(saved + " file tersimpan");
+            Path single = files.size() == 1 ? lastSaved : null;
+            boolean isOneFolder = folders.size() == 1
+                    && files.stream().allMatch(file -> file.fileName().contains("/"));
+            Path location = single != null ? single
+                    : isOneFolder ? folders.values().iterator().next() : saveLocation.root();
+            listener.onReceived(single, location,
+                    summary.fileName() + " • " + Protocol.formatSize(summary.sizeInBytes()));
         } catch (Exception e) {
             String reason = isCancelled ? "Dibatalkan." : ErrorMessages.from(e);
             listener.onStatus(reason + " " + saved + " dari " + files.size() + " file tersimpan.");

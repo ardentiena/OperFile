@@ -51,7 +51,11 @@ public class Pairing {
                 output.flush();
                 if (input.readBoolean()) {
                     String serverName = input.readUTF();
-                    String name = serverName + " (" + fingerprint.substring(0, 6) + ")";
+                    String name = nextName();
+                    for (LaptopStore.Laptop saved : laptopStore.list()) {
+                        if (saved.fingerprint().equals(fingerprint)
+                                && !saved.name().matches("\\d+\\.\\d+\\.\\d+\\.\\d+.*")) name = saved.name();
+                    }
                     for (LaptopStore.Laptop saved : laptopStore.list()) {
                         if (saved.fingerprint().equals(fingerprint)) name = saved.name();
                     }
@@ -65,6 +69,13 @@ public class Pairing {
             }
         }
         return null;
+    }
+
+    private String nextName() {
+        for (int number = 1; ; number++) {
+            String name = String.format(java.util.Locale.ROOT, "Laptop %02d", number);
+            if (laptopStore.list().stream().noneMatch(item -> item.name().equals(name))) return name;
+        }
     }
 
     public synchronized void rename(String fingerprint, String newName) {

@@ -1,6 +1,8 @@
 package com.astravydra.operfile;
 
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.patrick.operfile.core.Protocol;
+import com.patrick.operfile.core.StatusKind;
 
 import android.Manifest;
 import android.content.Intent;
@@ -12,8 +14,8 @@ import android.widget.TextView;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
-import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.app.AppCompatDelegate;
 import androidx.core.content.IntentCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -23,19 +25,25 @@ import androidx.core.view.WindowInsetsCompat;
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
 import com.patrick.operfile.core.TransferRate;
 
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.NetworkInterface;
+import java.net.SocketException;
 import java.util.*;
 
 public class MainActivity extends AppCompatActivity implements ReceiverService.Ui, SendService.Ui {
     private static class Meter {
         long size;
         TransferRate rate = new TransferRate();
+        boolean isDone;
     }
 
     private TextView statusText;
     private EditText ipInput;
     private Pairing pairing;
     private String selectedFingerprint;
-    private AlertDialog approvalDialog;
+    private com.google.android.material.bottomsheet.BottomSheetDialog approvalDialog;
+    private boolean isIpVisible;
     private final Meter sendMeter = new Meter();
     private final Meter receiveMeter = new Meter();
     private final ActivityResultLauncher<String> filePicker =
@@ -52,33 +60,89 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
             });
 
     @Override
-    public void onFileStarted(long size) {
-        startMeter(receiveMeter, size, R.id.receiveRateText);
+    public void onFileStarted(String name, long size) {
+        startMeter(receiveMeter, name, size);
     }
 
     @Override
-    public void onSendFileStarted(long size) {
-        startMeter(sendMeter, size, R.id.sendRateText);
+    public void onSendFileStarted(String name, long size) {
+        startMeter(sendMeter, name, size);
     }
 
-    private void startMeter(Meter meter, long size, int textId) {
+    @Override
+    public void onSent(String summary) {
+        runOnUiThread(() -> showDone(sendMeter, summary));
+    }
+
+    private void startMeter(Meter meter, String name, long size) {
         runOnUiThread(() -> {
             meter.size = size;
             meter.rate = new TransferRate();
-            ((android.widget.TextView) findViewById(textId)).setText("");
+            showActive(meter, name);
         });
+    }
+
+    private void showActive(Meter meter, String name) {
+        meter.isDone = false;
+        boolean isSend = meter == sendMeter;
+        ((TextView) findViewById(isSend ? R.id.sendFileName : R.id.receiveFileName)).setText(name);
+        ((TextView) findViewById(isSend ? R.id.sendRateText : R.id.receiveRateText)).setText("");
+        ((TextView) findViewById(isSend ? R.id.sendTimeText : R.id.receiveTimeText)).setText("");
+        setCardMode(isSend, android.view.View.VISIBLE);
+        if (!isSend) {
+            findViewById(R.id.openButton).setVisibility(android.view.View.GONE);
+            findViewById(R.id.locationButton).setVisibility(android.view.View.GONE);
+        }
+    }
+
+    private void showDone(Meter meter, String summary) {
+        meter.isDone = true;
+        boolean isSend = meter == sendMeter;
+        ((TextView) findViewById(isSend ? R.id.sendFileName : R.id.receiveFileName)).setText(summary);
+        ((TextView) findViewById(isSend ? R.id.sendTitle : R.id.receiveTitle))
+                .setText(isSend ? "✓ Terkirim" : "✓ Diterima");
+        setCardMode(isSend, android.view.View.GONE);
+        findViewById(isSend ? R.id.sendProgressBox : R.id.receiveProgressBox)
+                .setVisibility(android.view.View.VISIBLE);
+    }
+
+    private void setCardMode(boolean isSend, int visibility) {
+        findViewById(isSend ? R.id.sendProgressBar : R.id.receiveProgressBar).setVisibility(visibility);
+        findViewById(isSend ? R.id.sendCancelButton : R.id.receiveCancelButton).setVisibility(visibility);
+        findViewById(isSend ? R.id.sendRateText : R.id.receiveRateText).setVisibility(visibility);
+        findViewById(isSend ? R.id.sendTimeText : R.id.receiveTimeText).setVisibility(visibility);
+        if (visibility == android.view.View.VISIBLE) {
+            ((TextView) findViewById(isSend ? R.id.sendTitle : R.id.receiveTitle))
+                    .setText(isSend ? sendTitle() : "↓ Menerima");
+        }
+    }
+
+    private String sendTitle() {
+        return pairing.laptops().stream()
+                .filter(laptop -> laptop.fingerprint().equals(selectedFingerprint))
+                .map(laptop -> "↑ Mengirim ke " + laptop.name())
+                .findFirst()
+                .orElse("↑ Mengirim");
     }
 
     private void showRate(int percent, Meter meter, int textId) {
         runOnUiThread(() -> {
             if (percent < 0 || meter.size <= 0) return;
             meter.rate.add(meter.size / 100 * percent, android.os.SystemClock.elapsedRealtime());
-            ((android.widget.TextView) findViewById(textId)).setText(meter.rate.describe(meter.size));
+            String[] parts = meter.rate.describe(meter.size).split(" · sisa ");
+            ((TextView) findViewById(textId)).setText(percent + "% • " + parts[0]);
+            ((TextView) findViewById(textId == R.id.sendRateText ? R.id.sendTimeText : R.id.receiveTimeText))
+                    .setText(parts.length > 1 ? parts[1] + " tersisa" : "");
         });
     }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        android.content.SharedPreferences settings = getSharedPreferences("settings", MODE_PRIVATE);
+        if (settings.contains("isDark")) {
+            AppCompatDelegate.setDefaultNightMode(settings.getBoolean("isDark", false)
+                    ? AppCompatDelegate.MODE_NIGHT_YES : AppCompatDelegate.MODE_NIGHT_NO);
+        }
         super.onCreate(savedInstanceState);
         WindowCompat.enableEdgeToEdge(getWindow());
         setContentView(R.layout.activity_main);
@@ -87,6 +151,25 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
             view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
             return insets;
         });
+
+        boolean isDark = (getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        androidx.core.view.WindowInsetsControllerCompat bars =
+                WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        bars.setAppearanceLightStatusBars(!isDark);
+        bars.setAppearanceLightNavigationBars(!isDark);
+        android.widget.ImageButton themeToggle = findViewById(R.id.themeToggle);
+        themeToggle.setImageResource(isDark ? R.drawable.ic_sun : R.drawable.ic_moon);
+        themeToggle.setContentDescription(isDark ? "Ganti ke mode terang" : "Ganti ke mode gelap");
+        themeToggle.setOnClickListener(view -> {
+            getSharedPreferences("settings", MODE_PRIVATE).edit().putBoolean("isDark", !isDark).apply();
+            ThemeTransition.capture(this);
+            AppCompatDelegate.setDefaultNightMode(isDark
+                    ? AppCompatDelegate.MODE_NIGHT_NO : AppCompatDelegate.MODE_NIGHT_YES);
+        });
+
+        ThemeTransition.play(this);
 
         statusText = findViewById(R.id.statusText);
         ipInput = findViewById(R.id.ipInput);
@@ -101,9 +184,15 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
         }));
         findViewById(R.id.laptopsButton).setOnClickListener(view ->
                 chooseLaptop("Laptop tersimpan", this::showLaptopActions));
-        findViewById(R.id.advancedButton).setOnClickListener(view -> ipInput.setVisibility(
-                ipInput.getVisibility() == android.view.View.GONE
-                        ? android.view.View.VISIBLE : android.view.View.GONE));
+        findViewById(R.id.advancedButton).setOnClickListener(view -> {
+            android.view.View field = findViewById(R.id.ipLayout);
+            field.setVisibility(field.getVisibility() == android.view.View.GONE
+                    ? android.view.View.VISIBLE : android.view.View.GONE);
+        });
+        findViewById(R.id.ipToggle).setOnClickListener(view -> {
+            isIpVisible = !isIpVisible;
+            showIp();
+        });
         findViewById(R.id.sendCancelButton).setOnClickListener(view -> SendService.cancel());
         findViewById(R.id.receiveCancelButton).setOnClickListener(view ->
                 ReceiverService.cancelTransfer());
@@ -131,14 +220,74 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
 
     @Override
     public void onStatus(String message) {
-        runOnUiThread(() -> statusText.setText(message));
+        runOnUiThread(() -> {
+            statusText.setText(message);
+            styleStatus(message);
+        });
     }
+
+    private void styleStatus(String message) {
+        StatusKind kind = StatusKind.of(message == null ? "" : message);
+        boolean isError = kind == StatusKind.ERROR;
+        boolean isWarning = kind == StatusKind.WARNING;
+
+        int icon = isError ? R.drawable.ic_cross : isWarning ? R.drawable.ic_alert
+                : kind == StatusKind.SUCCESS ? R.drawable.ic_check : R.drawable.ic_swap;
+        int color = isError ? R.color.of_danger : isWarning ? R.color.of_warning : R.color.of_on_primary_container;
+        int background = isError ? R.color.of_danger_bg
+                : isWarning ? R.color.of_warning_bg : R.color.of_primary_container;
+
+        String hint = StatusKind.hint(message == null ? "" : message);
+        if (kind == StatusKind.IDLE) {
+            hint = ReceiverService.isRunning() ? "Siap kirim dan terima file"
+                    : "Nyalakan penerimaan agar laptop bisa mengirim file";
+        }
+        TextView hintView = findViewById(R.id.statusHint);
+        hintView.setText(hint);
+        hintView.setVisibility(hint.isEmpty() ? android.view.View.GONE : android.view.View.VISIBLE);
+        showEmptyState();
+
+        android.widget.ImageView image = findViewById(R.id.statusIcon);
+        image.setImageResource(icon);
+        image.setImageTintList(android.content.res.ColorStateList.valueOf(getColor(color)));
+        ((com.google.android.material.card.MaterialCardView) findViewById(R.id.statusCard))
+                .setCardBackgroundColor(getColor(background));
+    }
+
+    private void showEmptyState() {
+        findViewById(R.id.emptyLaptops).setVisibility(pairing.laptops().isEmpty()
+                ? android.view.View.VISIBLE : android.view.View.GONE);
+    }
+
 
     @Override
     protected void onStart() {
         super.onStart();
         ReceiverService.attach(this);
         SendService.attach(this);
+        showIp();
+        showEmptyState();
+    }
+
+    private void showIp() {
+        ((TextView) findViewById(R.id.ipText))
+                .setText("IP HP: " + (isIpVisible ? localIp() : "•••.•••.•••.•••"));
+        ((android.widget.ImageButton) findViewById(R.id.ipToggle))
+                .setImageResource(isIpVisible ? R.drawable.ic_eye_off : R.drawable.ic_eye);
+    }
+
+    private String localIp() {
+        try {
+            for (NetworkInterface net : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                if (!net.getName().startsWith("wlan")) continue;
+                for (InetAddress address : Collections.list(net.getInetAddresses())) {
+                    if (address instanceof Inet4Address) return address.getHostAddress();
+                }
+            }
+        } catch (SocketException e) {
+            return "tidak tersedia";
+        }
+        return "tidak tersambung";
     }
 
     @Override
@@ -151,8 +300,16 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
 
     @Override
     public void onRunningChanged(boolean isRunning) {
-        runOnUiThread(() -> ((android.widget.Button) findViewById(R.id.receiveButton))
-                .setText(isRunning ? "Matikan Penerimaan" : "Nyalakan Penerimaan"));
+        runOnUiThread(() -> {
+            ((TextView) findViewById(R.id.receiveButton))
+                    .setText(isRunning ? "Matikan" : "Nyalakan");
+            ((TextView) findViewById(R.id.receiverHint)).setText(isRunning
+                    ? "Laptop dapat mengirim file ke HP ini" : "Nyalakan agar laptop bisa mengirim file");
+            ((TextView) findViewById(R.id.receiverTitle))
+                    .setText(isRunning ? "Penerimaan Aktif" : "Penerimaan Mati");
+            findViewById(R.id.receiverDot).setBackgroundTintList(android.content.res.ColorStateList
+                    .valueOf(getColor(isRunning ? R.color.of_success : R.color.of_danger)));
+        });
     }
 
     @Override
@@ -161,19 +318,51 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
             if (approvalDialog != null) approvalDialog.dismiss();
             approvalDialog = null;
             if (id == null || isDestroyed()) return;
-            AlertDialog.Builder builder = new AlertDialog.Builder(this)
-                    .setTitle("Terima file?")
-                    .setMessage(description)
-                    .setPositiveButton("Terima", (dialog, which) -> ReceiverService.answer(id, true))
-                    .setNegativeButton("Tolak", (dialog, which) -> ReceiverService.answer(id, false))
-                    .setCancelable(false);
-            if (!details.isEmpty()) builder.setView(detailsView(details));
-            approvalDialog = builder.show();
+            Sheets sheet = new Sheets(this, "Terima file?");
+            sheet.text(description, 14);
+            if (!details.isEmpty()) sheet.add(detailsView(details));
+            sheet.button("Terima", com.google.android.material.R.attr.materialButtonStyle, () -> {
+                ReceiverService.answer(id, true);
+                sheet.dialog.dismiss();
+            });
+            sheet.button("Tolak", com.google.android.material.R.attr.materialButtonOutlinedStyle, () -> {
+                ReceiverService.answer(id, false);
+                sheet.dialog.dismiss();
+            });
+            sheet.dialog.setCancelable(false);
+            approvalDialog = sheet.dialog;
+            sheet.dialog.show();
         });
     }
 
+    @Override
+    public void onReceived(boolean hasFile, android.net.Uri single, String location, String summary) {
+        runOnUiThread(() -> {
+            if (hasFile) showDone(receiveMeter, summary);
+            android.view.View open = findViewById(R.id.openButton);
+            android.view.View folder = findViewById(R.id.locationButton);
+            open.setVisibility(hasFile && single != null ? android.view.View.VISIBLE : android.view.View.GONE);
+            folder.setVisibility(hasFile ? android.view.View.VISIBLE : android.view.View.GONE);
+            open.setOnClickListener(view -> tryOpen(new Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(single, getContentResolver().getType(single))
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)));
+            folder.setOnClickListener(view -> tryOpen(new Intent(Intent.ACTION_VIEW).setDataAndType(
+                    android.provider.DocumentsContract.buildDocumentUri(
+                            "com.android.externalstorage.documents", "primary:" + location),
+                    android.provider.DocumentsContract.Document.MIME_TYPE_DIR)));
+        });
+    }
+
+    private void tryOpen(Intent intent) {
+        try {
+            startActivity(intent);
+        } catch (android.content.ActivityNotFoundException | SecurityException e) {
+            startActivity(new Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS));
+        }
+    }
+
     private android.view.View detailsView(String details) {
-        int padding = (int) (24 * getResources().getDisplayMetrics().density);
+        int padding = (int) (8 * getResources().getDisplayMetrics().density);
         int height = (int) (250 * getResources().getDisplayMetrics().density);
 
         TextView list = new TextView(this);
@@ -193,7 +382,7 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
 
         android.widget.LinearLayout layout = new android.widget.LinearLayout(this);
         layout.setOrientation(android.widget.LinearLayout.VERTICAL);
-        layout.setPadding(padding, 0, padding, 0);
+        layout.setPadding(0, 0, 0, padding);
         layout.addView(toggle);
         layout.addView(scroll, new android.widget.LinearLayout.LayoutParams(
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT, height));
@@ -214,13 +403,17 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
 
     private void showProgress(int percent, int boxId, int barId) {
         runOnUiThread(() -> {
-            findViewById(boxId).setVisibility(percent == -1
-                    ? android.view.View.GONE : android.view.View.VISIBLE);
+            Meter meter = boxId == R.id.sendProgressBox ? sendMeter : receiveMeter;
+            if (percent == -1) {
+                if (!meter.isDone) findViewById(boxId).setVisibility(android.view.View.GONE);
+                return;
+            }
+            if (meter.isDone) showActive(meter, "");
+            findViewById(boxId).setVisibility(android.view.View.VISIBLE);
             ProgressBar bar = findViewById(barId);
             bar.setIndeterminate(percent == -2);
             if (percent >= 0) {
-                int shown = (int) Math.round(100 * Math.pow(percent / 100.0, 1.5));
-                bar.setProgress(shown, true);
+                bar.setProgress(percent, true);
             }
         });
     }
@@ -243,7 +436,9 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
         onStatus("Sedang pairing, jangan tutup QR di laptop...");
         try {
             String ip = pairing.pair(parts[1], parts[2], parts[3].split(","));
-            onStatus(ip == null ? "Pairing belum terkonfirmasi, coba scan lagi" : "Pairing berhasil");
+            onStatus(ip == null
+                    ? "Pairing gagal. Buat QR baru di laptop dan pastikan satu Wi-Fi."
+                    : "Pairing berhasil");
         } catch (Protocol.VersionMismatchException e) {
             onStatus(ErrorMessages.from(e));
         } finally {
@@ -270,34 +465,60 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
             onStatus("Belum ada laptop. Scan QR dulu.");
             return;
         }
-        String[] names = laptops.stream().map(LaptopStore.Laptop::name).toArray(String[]::new);
-        new AlertDialog.Builder(this)
-                .setTitle(title)
-                .setItems(names, (dialog, index) -> onChosen.accept(laptops.get(index)))
-                .show();
+        Sheets sheet = new Sheets(this, title);
+        for (LaptopStore.Laptop laptop : laptops) {
+            sheet.button(laptop.name() + "  •  ID " + laptop.fingerprint().substring(0, 6),
+                    com.google.android.material.R.attr.materialButtonOutlinedStyle, () -> {
+                        sheet.dialog.dismiss();
+                        onChosen.accept(laptop);
+                    });
+        }
+        sheet.button("Batal", androidx.appcompat.R.attr.borderlessButtonStyle, sheet.dialog::dismiss);
+        sheet.dialog.show();
     }
 
     private void showLaptopActions(LaptopStore.Laptop laptop) {
-        new AlertDialog.Builder(this)
-                .setTitle(laptop.name())
-                .setPositiveButton("Ubah Nama", (dialog, which) -> showRename(laptop))
-                .setNegativeButton("Hapus", (dialog, which) -> new AlertDialog.Builder(this)
-                        .setMessage("Hapus " + laptop.name() + "?")
-                        .setPositiveButton("Hapus", (confirm, button) -> {
-                            pairing.remove(laptop.fingerprint());
-                            onStatus("Dihapus: " + laptop.name());
-                        })
-                        .setNegativeButton("Batal", null)
-                        .show())
-                .setNeutralButton("Batal", null)
+        Sheets sheet = new Sheets(this, laptop.name());
+        TextView address = sheet.text("IP terakhir: •••.•••.•••.•••", 14);
+        com.google.android.material.button.MaterialButton[] eye = {null};
+        boolean[] isShown = {false};
+        eye[0] = sheet.button("Tampilkan IP", androidx.appcompat.R.attr.borderlessButtonStyle, () -> {
+            isShown[0] = !isShown[0];
+            address.setText("IP terakhir: " + (isShown[0] ? laptop.lastAddress() : "•••.•••.•••.•••"));
+            eye[0].setText(isShown[0] ? "Sembunyikan IP" : "Tampilkan IP");
+            eye[0].setIconResource(isShown[0] ? R.drawable.ic_eye_off : R.drawable.ic_eye);
+        });
+        eye[0].setIconResource(R.drawable.ic_eye);
+        sheet.button("Ubah Nama", com.google.android.material.R.attr.materialButtonOutlinedStyle, () -> {
+            sheet.dialog.dismiss();
+            showRename(laptop);
+        });
+        sheet.button("Hapus Laptop", com.google.android.material.R.attr.materialButtonOutlinedStyle, () -> {
+            sheet.dialog.dismiss();
+            confirmRemove(laptop);
+        }).setTextColor(getColor(R.color.of_danger));
+        sheet.dialog.show();
+    }
+
+    private void confirmRemove(LaptopStore.Laptop laptop) {
+        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(this)
+                .setTitle("Hapus " + laptop.name() + "?")
+                .setMessage("Untuk menghubungkan lagi, scan QR laptop sekali lagi.")
+                .setPositiveButton("Hapus", (confirm, button) -> {
+                    pairing.remove(laptop.fingerprint());
+                    onStatus("Dihapus: " + laptop.name());
+                })
+                .setNegativeButton("Batal", null)
                 .show();
+        dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE)
+                .setTextColor(getColor(R.color.of_danger));
     }
 
     private void showRename(LaptopStore.Laptop laptop) {
         EditText nameInput = new EditText(this);
         nameInput.setSingleLine();
         nameInput.setText(laptop.name());
-        new AlertDialog.Builder(this)
+        new MaterialAlertDialogBuilder(this)
                 .setTitle("Nama baru")
                 .setView(nameInput)
                 .setPositiveButton("Simpan", (dialog, which) -> {
@@ -332,8 +553,10 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
             onStatus("Hanya file yang bisa dikirim");
             return;
         }
-        chooseLaptop("Kirim " + shared.size() + " file ke", laptop ->
-                SendService.start(this, shared, false, laptop.fingerprint(),
-                        ipInput.getText().toString().trim()));
+        chooseLaptop("Kirim " + shared.size() + " file ke", laptop -> {
+            selectedFingerprint = laptop.fingerprint();
+            SendService.start(this, shared, false, laptop.fingerprint(),
+                    ipInput.getText().toString().trim());
+        });
     }
 }
