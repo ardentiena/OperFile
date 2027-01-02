@@ -34,6 +34,7 @@ class TransferProgress extends VBox {
         this.title = title;
         this.doneTitle = doneTitle;
         fileLabel.setWrapText(true);
+        getStyleClass().add("card");
         bar.setMaxWidth(Double.MAX_VALUE);
 
         cancelButton.setOnAction(event -> {
@@ -41,7 +42,14 @@ class TransferProgress extends VBox {
             thread.setDaemon(true);
             thread.start();
         });
-        getChildren().addAll(titleLabel, fileLabel, bar, rateLabel, cancelButton, openRow);
+        javafx.scene.layout.Region space = new javafx.scene.layout.Region();
+        HBox.setHgrow(space, javafx.scene.layout.Priority.ALWAYS);
+        HBox header = new HBox(8, titleLabel, space, cancelButton);
+        titleLabel.getStyleClass().add("accent");
+        fileLabel.getStyleClass().add("heading");
+        cancelButton.getStyleClass().add("danger");
+        bar.setMaxWidth(Double.MAX_VALUE);
+        getChildren().addAll(header, fileLabel, bar, rateLabel, openRow);
         for (javafx.scene.Node node : new javafx.scene.Node[]{bar, rateLabel, cancelButton, openRow, openButton}) {
             node.managedProperty().bind(node.visibleProperty());
         }

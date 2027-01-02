@@ -9,7 +9,12 @@ import javafx.animation.PauseTransition;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
+import javafx.beans.binding.Bindings;
 import javafx.geometry.Pos;
+import javafx.scene.layout.StackPane;
+import javafx.scene.shape.FillRule;
+import javafx.scene.shape.SVGPath;
+import javafx.scene.layout.BorderPane;
 import javafx.scene.Scene;
 import javafx.scene.control.*;
 import javafx.scene.image.*;
@@ -42,6 +47,60 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
     private Alert qrDialog;
     private FileReceiver fileReceiver;
 
+    private static final String PHONE = "M7,2h10v20H7zM9,5v12h6V5z";
+    private static final String FILE = "M6,2h8l6,6v14H6zM13,3.5V9h5.5z";
+    private static final String FOLDER = "M3,5h6l2,2h10v12H3z";
+    private static final String UPLOAD = "M12,3l6,6h-4v7h-4V9H6zM5,18h14v3H5z";
+    private static final String QR = "M3,3h8v8H3zM5,5v4h4V5zM13,3h8v8h-8zM15,5v4h4V5zM3,13h8v8H3zM5,15v4h4v-4zM13,13h3v3h-3zM18,18h3v3h-3zM18,13h3v3h-3zM13,18h3v3h-3z";
+    private static final String CHECK = "M9,16.2L4.8,12L3.4,13.4L9,19L21,7L19.6,5.6z";
+    private static final String ALERT = "M12,2L1,21h22zM11,9h2v6h-2zM11,17h2v2h-2z";
+
+    private final Label statusHint = styled(new Label(), "muted");
+    private final HBox statusCard = new HBox(14);
+    private final StackPane statusIcon = icon(CHECK);
+
+    private static SVGPath glyph(String path) {
+        SVGPath shape = new SVGPath();
+        shape.setContent(path);
+        shape.setFillRule(FillRule.EVEN_ODD);
+        shape.getStyleClass().add("glyph");
+        return shape;
+    }
+
+    private static StackPane icon(String path) {
+        StackPane box = new StackPane(glyph(path));
+        box.getStyleClass().add("icon-box");
+        box.setMaxSize(StackPane.USE_PREF_SIZE, StackPane.USE_PREF_SIZE);
+        return box;
+    }
+
+    private static Label styled(Label label, String style) {
+        label.getStyleClass().add(style);
+        label.setWrapText(true);
+        return label;
+    }
+
+    private static Region spacer() {
+        Region space = new Region();
+        HBox.setHgrow(space, Priority.ALWAYS);
+        return space;
+    }
+
+    private void styleStatus(String message) {
+        String text = message.toLowerCase(Locale.ROOT);
+        boolean isWarning = List.of("tidak cukup", "belum", "dibatalkan", "sedang pairing", "maksimal",
+                "folder kosong").stream().anyMatch(text::contains);
+        boolean isError = !isWarning && List.of("tidak bisa", "tidak merespons", "gagal", "ditolak",
+                "terputus", "terhenti", "kesalahan", "versi aplikasi", "saling mengenal",
+                "tidak didukung").stream().anyMatch(text::contains);
+        String state = isError ? "error" : isWarning ? "warning" : "ok";
+        statusCard.getStyleClass().removeAll("ok", "warning", "error");
+        statusCard.getStyleClass().add(state);
+        ((SVGPath) statusIcon.getChildren().get(0)).setContent(state.equals("ok") ? CHECK : ALERT);
+        statusHint.setText(isError ? "Pastikan HP dan laptop ada di Wi-Fi yang sama"
+                : isWarning ? "Periksa lalu coba lagi" : "Laptop siap mengirim dan menerima file");
+    }
+
     @Override
     public void start(Stage stage) {
         phoneIpField.setPromptText("IP HP");
@@ -60,7 +119,7 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
             File chosenFolder = new DirectoryChooser().showDialog(stage);
             if (chosenFolder != null) {
                 saveLocation.change(chosenFolder.toPath());
-                folderLabel.setText("Simpan ke: " + chosenFolder);
+                folderLabel.setText(chosenFolder.toString());
             }
         });
 
@@ -70,8 +129,12 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
             if (folder != null) send(device, List.of(folder));
         }));
 
-        deviceList.setPrefHeight(110);
-        deviceList.setPlaceholder(new Label("Belum ada perangkat"));
+        VBox.setVgrow(deviceList, Priority.ALWAYS);
+        VBox emptyState = new VBox(10, icon(PHONE), styled(new Label("Belum ada perangkat"), "heading"),
+                styled(new Label("Pindai kode QR sekali saja dari HP untuk menghubungkan."), "muted"));
+        emptyState.setAlignment(Pos.CENTER);
+        emptyState.setPadding(new Insets(16));
+        deviceList.setPlaceholder(emptyState);
         deviceList.setCellFactory(list -> new ListCell<>() {
             @Override
             protected void updateItem(DeviceStore.Device device, boolean empty) {
@@ -84,12 +147,11 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
                 HBox.setHgrow(space, Priority.ALWAYS);
                 Button detail = new Button("Detail");
                 detail.setOnAction(event -> showDeviceDetail(device));
-                setGraphic(new HBox(8, new Label(device.name()), space, detail));
+                HBox row = new HBox(12, icon(PHONE), styled(new Label(device.name()), "heading"), space, detail);
+                row.setAlignment(Pos.CENTER_LEFT);
+                row.getStyleClass().add("device");
+                setGraphic(row);
             }
-        });
-        deviceList.setOnMouseClicked(event -> {
-            DeviceStore.Device device = deviceList.getSelectionModel().getSelectedItem();
-            if (device != null) phoneIpField.setText(device.lastAddress());
         });
 
         refreshDevices();
@@ -99,11 +161,70 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
         advanced.setExpanded(false);
         statusLabel.setWrapText(true);
 
-        VBox layout = new VBox(10, statusLabel, sendProgress, receiveProgress, deviceList, fileSendButton, folderSendButton,
-                qrButton, folderLabel, folderButton, advanced);
-        enableDragAndDrop(layout);
-        layout.setPadding(new Insets(20));
-        stage.setScene(new Scene(scrollable(layout), 420, 590));
+        Label devicesTitle = styled(new Label("PERANGKAT TERHUBUNG"), "section");
+        Label badge = styled(new Label(), "badge");
+        badge.textProperty().bind(Bindings.createStringBinding(
+                () -> deviceList.getItems().size() + " HP", deviceList.getItems()));
+        HBox devicesHeader = new HBox(devicesTitle, spacer(), badge);
+        devicesHeader.setAlignment(Pos.CENTER_LEFT);
+        qrButton.setMaxWidth(Double.MAX_VALUE);
+        qrButton.getStyleClass().add("primary");
+        qrButton.setGraphic(glyph(QR));
+        Label wifiHint = styled(new Label("HP dan laptop harus di Wi-Fi yang sama"), "muted");
+        VBox sidebar = new VBox(12, devicesHeader, deviceList, qrButton, wifiHint);
+        sidebar.setAlignment(Pos.TOP_CENTER);
+        sidebar.getStyleClass().add("sidebar");
+        sidebar.setPrefWidth(300);
+        sidebar.setMinWidth(260);
+
+        statusLabel.getStyleClass().add("heading");
+        VBox statusText = new VBox(2, statusLabel, statusHint);
+        HBox.setHgrow(statusText, Priority.ALWAYS);
+        statusCard.getChildren().setAll(statusIcon, statusText);
+        statusCard.setAlignment(Pos.CENTER_LEFT);
+        statusCard.getStyleClass().add("card");
+        styleStatus(statusLabel.getText());
+        statusLabel.textProperty().addListener((observed, old, message) -> styleStatus(message));
+
+        fileSendButton.getStyleClass().addAll("primary", "big");
+        fileSendButton.setGraphic(glyph(FILE));
+        folderSendButton.getStyleClass().addAll("outlined", "big");
+        folderSendButton.setGraphic(glyph(FOLDER));
+        for (Button button : List.of(fileSendButton, folderSendButton)) {
+            button.setMaxWidth(Double.MAX_VALUE);
+            HBox.setHgrow(button, Priority.ALWAYS);
+        }
+        HBox sendButtons = new HBox(12, fileSendButton, folderSendButton);
+
+        VBox dropZone = new VBox(8, icon(UPLOAD),
+                styled(new Label("Tarik dan lepas file atau folder ke sini"), "heading"),
+                styled(new Label("Foto, video besar, dokumen, atau satu folder utuh"), "muted"));
+        dropZone.setAlignment(Pos.CENTER);
+        dropZone.getStyleClass().add("dropzone");
+
+        folderLabel.setText(saveLocation.root().toString());
+        folderLabel.getStyleClass().add("mono");
+        VBox saveText = new VBox(2, styled(new Label("Lokasi simpan file masuk"), "muted"), folderLabel);
+        HBox saveRow = new HBox(12, icon(FOLDER), saveText, spacer(), folderButton);
+        saveRow.setAlignment(Pos.CENTER_LEFT);
+        saveRow.getStyleClass().add("card");
+
+        for (TransferProgress card : List.of(sendProgress, receiveProgress)) {
+            card.setPrefWidth(0);
+            card.setMaxWidth(Double.MAX_VALUE);
+            HBox.setHgrow(card, Priority.ALWAYS);
+        }
+        HBox transfers = new HBox(12, sendProgress, receiveProgress);
+
+        VBox content = new VBox(12, statusCard, sendButtons, dropZone, saveRow, advanced, transfers);
+        content.setPadding(new Insets(20));
+        BorderPane root = new BorderPane(scrollable(content));
+        root.setLeft(sidebar);
+        enableDragAndDrop(root, dropZone);
+
+        Scene scene = new Scene(root, 980, 700);
+        scene.getStylesheets().add(getClass().getResource("/operfile.css").toExternalForm());
+        stage.setScene(scene);
         stage.setTitle("OperFile");
         stage.show();
 
@@ -303,17 +424,17 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
         startBackground(() -> sender.send(device, manualIp, paths));
     }
 
-    private void enableDragAndDrop(Region area) {
+    private void enableDragAndDrop(Region area, Region highlight) {
         area.setOnDragOver(event -> {
             if (event.getDragboard().hasFiles()) event.acceptTransferModes(TransferMode.COPY);
             event.consume();
         });
         area.setOnDragEntered(event -> {
             if (event.getDragboard().hasFiles()) {
-                area.setStyle("-fx-border-color: #0096c9; -fx-border-width: 3; -fx-border-style: dashed;");
+                highlight.getStyleClass().add("dropzone-active");
             }
         });
-        area.setOnDragExited(event -> area.setStyle(""));
+        area.setOnDragExited(event -> highlight.getStyleClass().remove("dropzone-active"));
         area.setOnDragDropped(event -> {
             boolean hasFiles = event.getDragboard().hasFiles();
             if (hasFiles) {
