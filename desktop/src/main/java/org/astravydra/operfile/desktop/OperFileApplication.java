@@ -533,7 +533,6 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
     public void onPaired(String phoneIp) {
         Platform.runLater(() -> {
             if (qrDialog != null) qrDialog.close();
-            phoneIpField.setText(phoneIp);
             statusLabel.setText("Pairing berhasil, siap kirim ke HP");
             refreshDevices();
         });
