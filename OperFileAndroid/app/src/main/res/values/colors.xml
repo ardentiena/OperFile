@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="of_primary">#0D9488</color>
+    <color name="of_primary">#0F766E</color>
     <color name="of_on_primary">#FFFFFF</color>
     <color name="of_primary_container">#CCFBF1</color>
     <color name="of_on_primary_container">#115E59</color>

@@ -13,7 +13,6 @@ import android.widget.TextView;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
-import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.IntentCompat;
 import androidx.core.graphics.Insets;
@@ -41,7 +40,7 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
     private EditText ipInput;
     private Pairing pairing;
     private String selectedFingerprint;
-    private AlertDialog approvalDialog;
+    private com.google.android.material.bottomsheet.BottomSheetDialog approvalDialog;
     private boolean isIpVisible;
     private final Meter sendMeter = new Meter();
     private final Meter receiveMeter = new Meter();
@@ -86,6 +85,7 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
         boolean isSend = meter == sendMeter;
         ((TextView) findViewById(isSend ? R.id.sendFileName : R.id.receiveFileName)).setText(name);
         ((TextView) findViewById(isSend ? R.id.sendRateText : R.id.receiveRateText)).setText("");
+        ((TextView) findViewById(isSend ? R.id.sendTimeText : R.id.receiveTimeText)).setText("");
         setCardMode(isSend, android.view.View.VISIBLE);
         if (!isSend) {
             findViewById(R.id.openButton).setVisibility(android.view.View.GONE);
@@ -108,17 +108,29 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
         findViewById(isSend ? R.id.sendProgressBar : R.id.receiveProgressBar).setVisibility(visibility);
         findViewById(isSend ? R.id.sendCancelButton : R.id.receiveCancelButton).setVisibility(visibility);
         findViewById(isSend ? R.id.sendRateText : R.id.receiveRateText).setVisibility(visibility);
+        findViewById(isSend ? R.id.sendTimeText : R.id.receiveTimeText).setVisibility(visibility);
         if (visibility == android.view.View.VISIBLE) {
             ((TextView) findViewById(isSend ? R.id.sendTitle : R.id.receiveTitle))
-                    .setText(isSend ? "↑ Mengirim" : "↓ Menerima");
+                    .setText(isSend ? sendTitle() : "↓ Menerima");
         }
+    }
+
+    private String sendTitle() {
+        return pairing.laptops().stream()
+                .filter(laptop -> laptop.fingerprint().equals(selectedFingerprint))
+                .map(laptop -> "↑ Mengirim ke " + laptop.name())
+                .findFirst()
+                .orElse("↑ Mengirim");
     }
 
     private void showRate(int percent, Meter meter, int textId) {
         runOnUiThread(() -> {
             if (percent < 0 || meter.size <= 0) return;
             meter.rate.add(meter.size / 100 * percent, android.os.SystemClock.elapsedRealtime());
-            ((TextView) findViewById(textId)).setText(percent + "% • " + meter.rate.describe(meter.size));
+            String[] parts = meter.rate.describe(meter.size).split(" · sisa ");
+            ((TextView) findViewById(textId)).setText(percent + "% • " + parts[0]);
+            ((TextView) findViewById(textId == R.id.sendRateText ? R.id.sendTimeText : R.id.receiveTimeText))
+                    .setText(parts.length > 1 ? parts[1] + " tersisa" : "");
         });
     }
 
@@ -146,9 +158,11 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
         }));
         findViewById(R.id.laptopsButton).setOnClickListener(view ->
                 chooseLaptop("Laptop tersimpan", this::showLaptopActions));
-        findViewById(R.id.advancedButton).setOnClickListener(view -> ipInput.setVisibility(
-                ipInput.getVisibility() == android.view.View.GONE
-                        ? android.view.View.VISIBLE : android.view.View.GONE));
+        findViewById(R.id.advancedButton).setOnClickListener(view -> {
+            android.view.View field = findViewById(R.id.ipLayout);
+            field.setVisibility(field.getVisibility() == android.view.View.GONE
+                    ? android.view.View.VISIBLE : android.view.View.GONE);
+        });
         findViewById(R.id.ipToggle).setOnClickListener(view -> {
             isIpVisible = !isIpVisible;
             showIp();
@@ -195,15 +209,25 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
                 "masih mengirim", "sedang pairing", "maksimal", "folder kosong", "hanya file");
 
         int icon = isError ? R.drawable.ic_cross : isWarning ? R.drawable.ic_alert : R.drawable.ic_check;
-        int color = isError ? R.color.of_danger : isWarning ? R.color.of_warning : R.color.of_success;
+        int color = isError ? R.color.of_danger : isWarning ? R.color.of_warning : R.color.of_on_primary_container;
         int background = isError ? R.color.of_danger_bg
-                : isWarning ? R.color.of_warning_bg : R.color.of_success_bg;
+                : isWarning ? R.color.of_warning_bg : R.color.of_primary_container;
+
+        ((TextView) findViewById(R.id.statusHint)).setText(isError
+                ? "Pastikan HP dan laptop berada di Wi-Fi yang sama"
+                : isWarning ? "Periksa lalu coba lagi" : "Siap kirim dan terima file");
+        showEmptyState();
 
         android.widget.ImageView image = findViewById(R.id.statusIcon);
         image.setImageResource(icon);
         image.setImageTintList(android.content.res.ColorStateList.valueOf(getColor(color)));
         ((com.google.android.material.card.MaterialCardView) findViewById(R.id.statusCard))
                 .setCardBackgroundColor(getColor(background));
+    }
+
+    private void showEmptyState() {
+        findViewById(R.id.emptyLaptops).setVisibility(pairing.laptops().isEmpty()
+                ? android.view.View.VISIBLE : android.view.View.GONE);
     }
 
     private boolean containsAny(String text, String... words) {
@@ -216,6 +240,7 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
         ReceiverService.attach(this);
         SendService.attach(this);
         showIp();
+        showEmptyState();
     }
 
     private void showIp() {
@@ -251,7 +276,9 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
     public void onRunningChanged(boolean isRunning) {
         runOnUiThread(() -> {
             ((TextView) findViewById(R.id.receiveButton))
-                    .setText(isRunning ? "Matikan Penerimaan" : "Nyalakan Penerimaan");
+                    .setText(isRunning ? "Matikan" : "Nyalakan");
+            ((TextView) findViewById(R.id.receiverHint)).setText(isRunning
+                    ? "Laptop dapat mengirim file ke HP ini" : "Nyalakan agar laptop bisa mengirim file");
             ((TextView) findViewById(R.id.receiverTitle))
                     .setText(isRunning ? "Penerimaan Aktif" : "Penerimaan Mati");
             findViewById(R.id.receiverDot).setBackgroundTintList(android.content.res.ColorStateList
@@ -265,14 +292,20 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
             if (approvalDialog != null) approvalDialog.dismiss();
             approvalDialog = null;
             if (id == null || isDestroyed()) return;
-            AlertDialog.Builder builder = new MaterialAlertDialogBuilder(this)
-                    .setTitle("Terima file?")
-                    .setMessage(description)
-                    .setPositiveButton("Terima", (dialog, which) -> ReceiverService.answer(id, true))
-                    .setNegativeButton("Tolak", (dialog, which) -> ReceiverService.answer(id, false))
-                    .setCancelable(false);
-            if (!details.isEmpty()) builder.setView(detailsView(details));
-            approvalDialog = builder.show();
+            Sheets sheet = new Sheets(this, "Terima file?");
+            sheet.text(description, 14);
+            if (!details.isEmpty()) sheet.add(detailsView(details));
+            sheet.button("Terima", com.google.android.material.R.attr.materialButtonStyle, () -> {
+                ReceiverService.answer(id, true);
+                sheet.dialog.dismiss();
+            });
+            sheet.button("Tolak", com.google.android.material.R.attr.materialButtonOutlinedStyle, () -> {
+                ReceiverService.answer(id, false);
+                sheet.dialog.dismiss();
+            });
+            sheet.dialog.setCancelable(false);
+            approvalDialog = sheet.dialog;
+            sheet.dialog.show();
         });
     }
 
@@ -303,7 +336,7 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
     }
 
     private android.view.View detailsView(String details) {
-        int padding = (int) (24 * getResources().getDisplayMetrics().density);
+        int padding = (int) (8 * getResources().getDisplayMetrics().density);
         int height = (int) (250 * getResources().getDisplayMetrics().density);
 
         TextView list = new TextView(this);
@@ -323,7 +356,7 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
 
         android.widget.LinearLayout layout = new android.widget.LinearLayout(this);
         layout.setOrientation(android.widget.LinearLayout.VERTICAL);
-        layout.setPadding(padding, 0, padding, 0);
+        layout.setPadding(0, 0, 0, padding);
         layout.addView(toggle);
         layout.addView(scroll, new android.widget.LinearLayout.LayoutParams(
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT, height));
@@ -354,8 +387,7 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
             ProgressBar bar = findViewById(barId);
             bar.setIndeterminate(percent == -2);
             if (percent >= 0) {
-                int shown = (int) Math.round(100 * Math.pow(percent / 100.0, 1.5));
-                bar.setProgress(shown, true);
+                bar.setProgress(percent, true);
             }
         });
     }
@@ -405,29 +437,53 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
             onStatus("Belum ada laptop. Scan QR dulu.");
             return;
         }
-        String[] names = laptops.stream().map(LaptopStore.Laptop::name).toArray(String[]::new);
-        new MaterialAlertDialogBuilder(this)
-                .setTitle(title)
-                .setItems(names, (dialog, index) -> onChosen.accept(laptops.get(index)))
-                .show();
+        Sheets sheet = new Sheets(this, title);
+        for (LaptopStore.Laptop laptop : laptops) {
+            sheet.button(laptop.name() + "  •  ID " + laptop.fingerprint().substring(0, 6),
+                    com.google.android.material.R.attr.materialButtonOutlinedStyle, () -> {
+                        sheet.dialog.dismiss();
+                        onChosen.accept(laptop);
+                    });
+        }
+        sheet.button("Batal", androidx.appcompat.R.attr.borderlessButtonStyle, sheet.dialog::dismiss);
+        sheet.dialog.show();
     }
 
     private void showLaptopActions(LaptopStore.Laptop laptop) {
-        new MaterialAlertDialogBuilder(this)
-                .setTitle(laptop.name())
-                .setMessage("IP terakhir: " + laptop.lastAddress()
-                        + "\nID: " + laptop.fingerprint().substring(0, 6))
-                .setPositiveButton("Ubah Nama", (dialog, which) -> showRename(laptop))
-                .setNegativeButton("Hapus", (dialog, which) -> new MaterialAlertDialogBuilder(this)
-                        .setMessage("Hapus " + laptop.name() + "?")
-                        .setPositiveButton("Hapus", (confirm, button) -> {
-                            pairing.remove(laptop.fingerprint());
-                            onStatus("Dihapus: " + laptop.name());
-                        })
-                        .setNegativeButton("Batal", null)
-                        .show())
-                .setNeutralButton("Tutup", null)
+        Sheets sheet = new Sheets(this, laptop.name());
+        TextView address = sheet.text("IP terakhir: •••.•••.•••.•••", 14);
+        com.google.android.material.button.MaterialButton[] eye = {null};
+        boolean[] isShown = {false};
+        eye[0] = sheet.button("Tampilkan IP", androidx.appcompat.R.attr.borderlessButtonStyle, () -> {
+            isShown[0] = !isShown[0];
+            address.setText("IP terakhir: " + (isShown[0] ? laptop.lastAddress() : "•••.•••.•••.•••"));
+            eye[0].setText(isShown[0] ? "Sembunyikan IP" : "Tampilkan IP");
+            eye[0].setIconResource(isShown[0] ? R.drawable.ic_eye_off : R.drawable.ic_eye);
+        });
+        eye[0].setIconResource(R.drawable.ic_eye);
+        sheet.button("Ubah Nama", com.google.android.material.R.attr.materialButtonOutlinedStyle, () -> {
+            sheet.dialog.dismiss();
+            showRename(laptop);
+        });
+        sheet.button("Hapus Laptop", com.google.android.material.R.attr.materialButtonOutlinedStyle, () -> {
+            sheet.dialog.dismiss();
+            confirmRemove(laptop);
+        }).setTextColor(getColor(R.color.of_danger));
+        sheet.dialog.show();
+    }
+
+    private void confirmRemove(LaptopStore.Laptop laptop) {
+        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(this)
+                .setTitle("Hapus " + laptop.name() + "?")
+                .setMessage("Untuk menghubungkan lagi, scan QR laptop sekali lagi.")
+                .setPositiveButton("Hapus", (confirm, button) -> {
+                    pairing.remove(laptop.fingerprint());
+                    onStatus("Dihapus: " + laptop.name());
+                })
+                .setNegativeButton("Batal", null)
                 .show();
+        dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE)
+                .setTextColor(getColor(R.color.of_danger));
     }
 
     private void showRename(LaptopStore.Laptop laptop) {
@@ -469,8 +525,10 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
             onStatus("Hanya file yang bisa dikirim");
             return;
         }
-        chooseLaptop("Kirim " + shared.size() + " file ke", laptop ->
-                SendService.start(this, shared, false, laptop.fingerprint(),
-                        ipInput.getText().toString().trim()));
+        chooseLaptop("Kirim " + shared.size() + " file ke", laptop -> {
+            selectedFingerprint = laptop.fingerprint();
+            SendService.start(this, shared, false, laptop.fingerprint(),
+                    ipInput.getText().toString().trim());
+        });
     }
 }
