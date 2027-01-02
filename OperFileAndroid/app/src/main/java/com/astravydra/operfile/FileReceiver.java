@@ -184,26 +184,46 @@ public class FileReceiver implements Runnable {
     }
 
     private Uri saveToDownloads(Path receivedFile, String subfolder) throws IOException {
+        String originalName = receivedFile.getFileName().toString();
+        try {
+            return writeToDownloads(receivedFile, originalName, subfolder);
+        } catch (IllegalStateException nameExhausted) {
+            int extensionStart = originalName.lastIndexOf('.');
+            String baseName = extensionStart > 0 ? originalName.substring(0, extensionStart) : originalName;
+            String extension = extensionStart > 0 ? originalName.substring(extensionStart) : "";
+            String timestampedName = baseName + "_" + System.currentTimeMillis() + extension;
+            return writeToDownloads(receivedFile, timestampedName, subfolder);
+        }
+    }
+
+    private Uri writeToDownloads(Path receivedFile, String displayName, String subfolder) throws IOException {
         ContentResolver resolver = context.getContentResolver();
         ContentValues details = new ContentValues();
-        details.put(MediaStore.Downloads.DISPLAY_NAME, receivedFile.getFileName().toString());
-        details.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/OperFile" + subfolder);
+        details.put(MediaStore.Downloads.DISPLAY_NAME, displayName);
+        details.put(MediaStore.Downloads.RELATIVE_PATH,
+                Environment.DIRECTORY_DOWNLOADS + "/OperFile" + subfolder);
         details.put(MediaStore.Downloads.IS_PENDING, 1);
 
-        Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, details);
-        if (uri == null) throw new IOException("Gagal membuat file di Download");
+        Uri savedUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, details);
+        if (savedUri == null) throw new IOException("Gagal membuat file di Download");
 
-        try (OutputStream output = resolver.openOutputStream(uri)) {
-            if (output == null) throw new IOException("Gagal membuka file di Download");
-            Files.copy(receivedFile, output);
-        } catch (IOException e) {
-            resolver.delete(uri, null, null);
-            throw e;
+        try (OutputStream fileOutput = resolver.openOutputStream(savedUri)) {
+            if (fileOutput == null) throw new IOException("Gagal membuka file di Download");
+            Files.copy(receivedFile, fileOutput);
+        } catch (IOException | RuntimeException failure) {
+            resolver.delete(savedUri, null, null);
+            throw failure;
         }
+
         ContentValues finished = new ContentValues();
         finished.put(MediaStore.Downloads.IS_PENDING, 0);
-        resolver.update(uri, finished, null, null);
-        return uri;
+        try {
+            resolver.update(savedUri, finished, null, null);
+        } catch (RuntimeException failure) {
+            resolver.delete(savedUri, null, null);
+            throw failure;
+        }
+        return savedUri;
     }
 
     public void cancel() {

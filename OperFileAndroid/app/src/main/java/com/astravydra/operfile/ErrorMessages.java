@@ -41,6 +41,6 @@ public class ErrorMessages {
                 || error instanceof SSLException) {
             return "Transfer terhenti. Mungkin dibatalkan di perangkat lain, atau jaringan terputus.";
         }
-        return "Terjadi kesalahan. Coba lagi, dan cek ruang penyimpanan.";
+        return "Terjadi kesalahan saat memproses file. Coba kirim lagi.";
     }
 }
