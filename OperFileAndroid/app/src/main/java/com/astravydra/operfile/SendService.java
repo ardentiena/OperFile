@@ -86,7 +86,7 @@ public class SendService extends Service {
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
 
         if (sender != null) {
-            onStatus("Masih mengirim, tunggu sampai selesai");
+            onStatus("Masih mengirim. File baru tidak dikirim, coba lagi setelah selesai.");
             return START_NOT_STICKY;
         }
         if (intent == null || intent.getClipData() == null) {
@@ -108,6 +108,7 @@ public class SendService extends Service {
                 .filter(item -> item.fingerprint().equals(fingerprint))
                 .findFirst().orElse(null);
         if (laptop == null) {
+            onStatus("Pilih perangkat tujuan lagi. Laptop tidak ditemukan.");
             stopSelf();
             return;
         }

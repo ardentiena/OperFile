@@ -131,7 +131,7 @@ public class FileReceiver implements Runnable {
         boolean isAccepted = listener.confirmFile(senderName, summary, files);
         Protocol.sendAnswer(isAccepted ? Protocol.Answer.ACCEPTED : Protocol.Answer.REJECTED, output);
         if (!isAccepted) {
-            listener.onStatus("Ditolak");
+            listener.onStatus("Anda menolak file dari " + senderName);
             return;
         }
         Map<String, Path> folders = new HashMap<>();

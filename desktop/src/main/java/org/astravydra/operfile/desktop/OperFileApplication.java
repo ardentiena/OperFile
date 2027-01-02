@@ -1,6 +1,7 @@
 package org.astravydra.operfile.desktop;
 
 import com.patrick.operfile.core.Protocol;
+import com.patrick.operfile.core.StatusKind;
 
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.common.BitMatrix;
@@ -55,24 +56,25 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
     private final StackPane statusIcon = Ui.iconBox(Ui.WIFI);
 
     private void styleStatus(String message) {
-        String text = message.toLowerCase(Locale.ROOT);
-        boolean isWarning = List.of("tidak cukup", "belum", "dibatalkan", "sedang pairing", "maksimal",
-                "folder kosong").stream().anyMatch(text::contains);
-        boolean isError = !isWarning && List.of("tidak bisa", "tidak merespons", "gagal", "ditolak",
-                "terputus", "terhenti", "kesalahan", "versi aplikasi", "saling mengenal",
-                "tidak didukung").stream().anyMatch(text::contains);
-        String state = isError ? "error" : isWarning ? "warning" : "ok";
+        StatusKind kind = StatusKind.of(message);
+        boolean isError = kind == StatusKind.ERROR;
+        boolean isWarning = kind == StatusKind.WARNING;
         statusCard.getStyleClass().removeAll("ok", "warning", "error");
-        statusCard.getStyleClass().add(state);
+        statusCard.getStyleClass().add(isError ? "error" : isWarning ? "warning" : "ok");
         statusIcon.getStyleClass().removeAll("danger", "warning");
         if (isError) statusIcon.getStyleClass().add("danger");
         if (isWarning) statusIcon.getStyleClass().add("warning");
-        statusIcon.getChildren().setAll(Ui.glyph(state.equals("ok") ? Ui.WIFI : Ui.ALERT, 20));
+        statusIcon.getChildren().setAll(Ui.glyph(isError || isWarning ? Ui.ALERT
+                : kind == StatusKind.SUCCESS ? Ui.CHECK : Ui.WIFI, 20));
         DeviceStore.Device target = deviceList.getSelectionModel().getSelectedItem();
-        statusHint.setText(isError ? "Pastikan HP dan laptop terhubung ke jaringan Wi-Fi yang sama"
-                : isWarning ? "Periksa lalu coba lagi"
-                  : target == null ? "Tampilkan QR Pairing untuk menghubungkan HP"
-                    : "Siap mengirim ke " + target.name() + " atau menerima file masuk");
+        String hint = StatusKind.hint(message);
+        if (kind == StatusKind.IDLE) {
+            hint = target == null ? "Tampilkan QR Pairing untuk menghubungkan HP"
+                    : "Siap mengirim ke " + target.name() + " atau menerima file masuk";
+        }
+        statusHint.setText(hint);
+        statusHint.setVisible(!hint.isEmpty());
+        statusHint.setManaged(!hint.isEmpty());
     }
 
     private String addressText(DeviceStore.Device device) {
@@ -407,7 +409,7 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
         try {
             new ProcessBuilder(command).start();
         } catch (IOException e) {
-            onStatus("Tidak bisa membuka");
+            onStatus("Tidak bisa membuka. Buka folder tujuan secara manual.");
         }
     }
 

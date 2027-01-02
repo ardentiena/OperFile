@@ -76,7 +76,7 @@ public class FileSender {
             if (answer != Protocol.Answer.ACCEPTED) {
                 status.accept(answer == Protocol.Answer.NO_SPACE
                         ? "Ruang di " + device.name() + " tidak cukup"
-                        : "Ditolak " + device.name());
+                        : "Ditolak atau tidak dijawab oleh " + device.name());
                 return;
             }
             sentPercent = 0;
@@ -104,7 +104,9 @@ public class FileSender {
         } catch (Exception e) {
             String reason = isCancelled ? "Dibatalkan."
                     : isStalled ? "Koneksi terputus." : ErrorMessages.from(e);
-            status.accept(reason + " " + sent + " dari " + batch.size() + " file terkirim.");
+            status.accept(isSending
+                    ? reason + " " + sent + " dari " + batch.size() + " file terkirim."
+                    : reason);
         } finally {
             activeSocket = null;
             isSending = false;

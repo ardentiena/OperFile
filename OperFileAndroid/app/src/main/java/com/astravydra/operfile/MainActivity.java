@@ -2,6 +2,7 @@ package com.astravydra.operfile;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.patrick.operfile.core.Protocol;
+import com.patrick.operfile.core.StatusKind;
 
 import android.Manifest;
 import android.content.Intent;
@@ -201,21 +202,24 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
     }
 
     private void styleStatus(String message) {
-        String text = message == null ? "" : message.toLowerCase();
-        boolean isError = !text.contains("tidak cukup") && containsAny(text, "tidak bisa",
-                "tidak merespons", "gagal", "ditolak", "terputus", "terhenti", "kesalahan",
-                "versi aplikasi", "saling mengenal", "dikenal", "tidak didukung", "bukan qr");
-        boolean isWarning = !isError && containsAny(text, "tidak cukup", "belum", "dibatalkan",
-                "masih mengirim", "sedang pairing", "maksimal", "folder kosong", "hanya file");
+        StatusKind kind = StatusKind.of(message == null ? "" : message);
+        boolean isError = kind == StatusKind.ERROR;
+        boolean isWarning = kind == StatusKind.WARNING;
 
-        int icon = isError ? R.drawable.ic_cross : isWarning ? R.drawable.ic_alert : R.drawable.ic_check;
+        int icon = isError ? R.drawable.ic_cross : isWarning ? R.drawable.ic_alert
+                : kind == StatusKind.SUCCESS ? R.drawable.ic_check : R.drawable.ic_swap;
         int color = isError ? R.color.of_danger : isWarning ? R.color.of_warning : R.color.of_on_primary_container;
         int background = isError ? R.color.of_danger_bg
                 : isWarning ? R.color.of_warning_bg : R.color.of_primary_container;
 
-        ((TextView) findViewById(R.id.statusHint)).setText(isError
-                ? "Pastikan HP dan laptop berada di Wi-Fi yang sama"
-                : isWarning ? "Periksa lalu coba lagi" : "Siap kirim dan terima file");
+        String hint = StatusKind.hint(message == null ? "" : message);
+        if (kind == StatusKind.IDLE) {
+            hint = ReceiverService.isRunning() ? "Siap kirim dan terima file"
+                    : "Nyalakan penerimaan agar laptop bisa mengirim file";
+        }
+        TextView hintView = findViewById(R.id.statusHint);
+        hintView.setText(hint);
+        hintView.setVisibility(hint.isEmpty() ? android.view.View.GONE : android.view.View.VISIBLE);
         showEmptyState();
 
         android.widget.ImageView image = findViewById(R.id.statusIcon);
@@ -230,9 +234,6 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
                 ? android.view.View.VISIBLE : android.view.View.GONE);
     }
 
-    private boolean containsAny(String text, String... words) {
-        return Arrays.stream(words).anyMatch(text::contains);
-    }
 
     @Override
     protected void onStart() {
@@ -410,7 +411,9 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
         onStatus("Sedang pairing, jangan tutup QR di laptop...");
         try {
             String ip = pairing.pair(parts[1], parts[2], parts[3].split(","));
-            onStatus(ip == null ? "Pairing belum terkonfirmasi, coba scan lagi" : "Pairing berhasil");
+            onStatus(ip == null
+                    ? "Pairing gagal. Buat QR baru di laptop dan pastikan satu Wi-Fi."
+                    : "Pairing berhasil");
         } catch (Protocol.VersionMismatchException e) {
             onStatus(ErrorMessages.from(e));
         } finally {

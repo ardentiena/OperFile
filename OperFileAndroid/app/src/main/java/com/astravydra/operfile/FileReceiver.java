@@ -117,7 +117,6 @@ public class FileReceiver implements Runnable {
         boolean isAccepted = listener.confirmFile(summary, files);
         Protocol.sendAnswer(isAccepted ? Protocol.Answer.ACCEPTED : Protocol.Answer.REJECTED, output);
         if (!isAccepted) {
-            listener.onStatus("Ditolak");
             return;
         }
 

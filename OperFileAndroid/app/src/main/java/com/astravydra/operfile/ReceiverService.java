@@ -196,8 +196,11 @@ public class ReceiverService extends Service implements FileReceiver.Listener {
         pendingText = description;
         if (ui != null) ui.onApproval(pendingId, pendingText, pendingDetails);
         try {
-            return answer.get(60, TimeUnit.SECONDS);
+            boolean isAccepted = answer.get(60, TimeUnit.SECONDS);
+            if (!isAccepted) onStatus("Anda menolak file masuk");
+            return isAccepted;
         } catch (TimeoutException noAnswer) {
+            onStatus("Permintaan file kedaluwarsa karena tidak dijawab");
             return false;
         } finally {
             manager.cancel(REQUEST_ID);
