@@ -9,7 +9,7 @@
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="OperFile" android:textSize="22sp" android:textStyle="bold" />
                 <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center_vertical">
                     <TextView android:id="@+id/ipText" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="13sp" android:fontFamily="monospace" />
-                    <ImageButton android:id="@+id/ipToggle" android:layout_width="48dp" android:layout_height="40dp" android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_eye" app:tint="?attr/colorOnSurfaceVariant" android:contentDescription="Tampilkan atau sembunyikan IP" />
+                    <ImageButton android:id="@+id/ipToggle" android:layout_width="48dp" android:layout_height="48dp" android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_eye" app:tint="?attr/colorOnSurfaceVariant" android:contentDescription="Tampilkan atau sembunyikan IP" />
                 </LinearLayout>
             </LinearLayout>
         </LinearLayout>
@@ -19,38 +19,12 @@
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
                     <ImageView android:id="@+id/statusIcon" android:layout_width="40dp" android:layout_height="40dp" android:src="@drawable/ic_check" app:tint="@color/of_success" android:importantForAccessibility="no" />
-                    <TextView android:id="@+id/statusText" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingStart="12dp" android:text="Menyiapkan..." android:textSize="15sp" />
+                    <TextView android:id="@+id/statusText" android:accessibilityLiveRegion="polite" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingStart="12dp" android:text="Menyiapkan..." android:textSize="15sp" />
                 </LinearLayout>
                 <ProgressBar android:id="@+id/pairingSpinner" android:layout_width="wrap_content" android:layout_height="wrap_content" android:visibility="gone" />
                 <TextView android:id="@+id/pairingText" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Sedang pairing, jangan tutup QR di laptop..." android:visibility="gone" />
             </LinearLayout>
-        </com.google.android.material.card.MaterialCardView><com.google.android.material.card.MaterialCardView
-        style="?attr/materialCardViewOutlinedStyle" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" app:cardCornerRadius="16dp" >
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
-                <View android:id="@+id/receiverDot" android:layout_width="10dp" android:layout_height="10dp" android:layout_marginEnd="10dp" android:background="@drawable/bg_dot" />
-                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingEnd="8dp">
-                    <TextView android:id="@+id/receiverTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Penerimaan Mati" android:textStyle="bold" android:textSize="16sp" />
-
-                </LinearLayout>
-                <Button android:id="@+id/receiveButton" android:layout_width="150dp" android:layout_height="wrap_content" android:text="Nyalakan Penerimaan" />
-            </LinearLayout>
-        </LinearLayout>
-    </com.google.android.material.card.MaterialCardView>
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:baselineAligned="false">
-            <Button android:id="@+id/sendButton"  android:layout_width="0dp" android:layout_height="96dp" android:layout_weight="1" android:layout_marginEnd="6dp"
-                android:text="Kirim File" app:icon="@drawable/ic_file" app:iconGravity="textTop" app:cornerRadius="16dp" />
-            <Button android:id="@+id/sendFolderButton"  android:layout_width="0dp" android:layout_height="96dp" android:layout_weight="1" android:layout_marginStart="6dp"
-                android:text="Kirim Folder" app:icon="@drawable/ic_folder" app:iconGravity="textTop" app:cornerRadius="16dp" />
-        </LinearLayout>
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:baselineAligned="false">
-            <Button android:id="@+id/scanButton" style="@style/Widget.Material3.Button.TonalButton" android:layout_width="0dp" android:layout_height="72dp" android:layout_weight="1" android:layout_marginEnd="6dp"
-                android:text="Scan QR Laptop" app:icon="@drawable/ic_qr" app:iconGravity="textStart" app:cornerRadius="16dp" />
-            <Button android:id="@+id/laptopsButton" style="@style/Widget.Material3.Button.TonalButton" android:layout_width="0dp" android:layout_height="72dp" android:layout_weight="1" android:layout_marginStart="6dp"
-                android:text="Laptop Tersimpan" app:icon="@drawable/ic_laptop" app:iconGravity="textStart" app:cornerRadius="16dp" />
-        </LinearLayout>
-        <Button android:id="@+id/advancedButton" style="@style/Widget.Material3.Button.TextButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Lanjutan ⌵" />
-        <EditText android:id="@+id/ipInput" android:layout_width="match_parent" android:layout_height="48dp" android:hint="IP manual (opsional)" android:inputType="text" android:visibility="gone" />
+        </com.google.android.material.card.MaterialCardView>
         <com.google.android.material.card.MaterialCardView android:id="@+id/sendProgressBox" android:visibility="gone"
             style="?attr/materialCardViewOutlinedStyle" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" app:cardCornerRadius="16dp" >
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
@@ -62,28 +36,56 @@
                 <ProgressBar android:id="@+id/sendProgressBar" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="100" android:progressTint="?attr/colorPrimary" android:indeterminateTint="?attr/colorPrimary" />
                 <TextView android:id="@+id/sendRateText" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="12sp" />
             </LinearLayout>
-        </com.google.android.material.card.MaterialCardView><com.google.android.material.card.MaterialCardView android:id="@+id/receiveProgressBox" android:visibility="gone"
+        </com.google.android.material.card.MaterialCardView>
+        <com.google.android.material.card.MaterialCardView android:id="@+id/receiveProgressBox" android:visibility="gone"
+            style="?attr/materialCardViewOutlinedStyle" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" app:cardCornerRadius="16dp" >
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+                    <TextView android:id="@+id/receiveTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="↓ Menerima" android:textStyle="bold" android:textColor="?attr/colorPrimary" />
+                    <Button android:id="@+id/receiveCancelButton" style="@style/Widget.Material3.Button.TonalButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Batal" android:textColor="@color/of_danger" app:backgroundTint="@color/of_danger_bg" />
+                </LinearLayout>
+                <TextView android:id="@+id/receiveFileName" android:layout_width="match_parent" android:layout_height="wrap_content" android:textStyle="bold" android:textSize="15sp" />
+                <ProgressBar android:id="@+id/receiveProgressBar" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="100" android:progressTint="?attr/colorPrimary" android:indeterminateTint="?attr/colorPrimary" />
+                <TextView android:id="@+id/receiveRateText" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="12sp" />
+                <LinearLayout
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp">
+                    <Button android:id="@+id/openButton"
+                        android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1"
+                        android:layout_marginEnd="6dp" android:text="Buka File" android:visibility="gone" />
+                    <Button android:id="@+id/locationButton"
+                        style="@style/Widget.Material3.Button.TonalButton"
+                        android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1"
+                        android:text="Buka Lokasi" android:visibility="gone" />
+                </LinearLayout>
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView><com.google.android.material.card.MaterialCardView
         style="?attr/materialCardViewOutlinedStyle" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" app:cardCornerRadius="16dp" >
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
-                <TextView android:id="@+id/receiveTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="↓ Menerima" android:textStyle="bold" android:textColor="?attr/colorPrimary" />
-                <Button android:id="@+id/receiveCancelButton" style="@style/Widget.Material3.Button.TonalButton" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Batal" android:textColor="@color/of_danger" app:backgroundTint="@color/of_danger_bg" />
-            </LinearLayout>
-            <TextView android:id="@+id/receiveFileName" android:layout_width="match_parent" android:layout_height="wrap_content" android:textStyle="bold" android:textSize="15sp" />
-            <ProgressBar android:id="@+id/receiveProgressBar" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="100" android:progressTint="?attr/colorPrimary" android:indeterminateTint="?attr/colorPrimary" />
-            <TextView android:id="@+id/receiveRateText" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="12sp" />
-            <LinearLayout
-                android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginTop="12dp">
-                <Button android:id="@+id/openButton"
-                    android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1"
-                    android:layout_marginEnd="6dp" android:text="Buka File" android:visibility="gone" />
-                <Button android:id="@+id/locationButton"
-                    style="@style/Widget.Material3.Button.TonalButton"
-                    android:layout_width="0dp" android:layout_height="48dp" android:layout_weight="1"
-                    android:text="Buka Lokasi" android:visibility="gone" />
+                <View android:id="@+id/receiverDot" android:layout_width="10dp" android:layout_height="10dp" android:layout_marginEnd="10dp" android:background="@drawable/bg_dot" />
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingEnd="8dp">
+                    <TextView android:id="@+id/receiverTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Penerimaan Mati" android:textStyle="bold" android:textSize="16sp" />
+
+                </LinearLayout>
+                <Button android:id="@+id/receiveButton" style="@style/Widget.Material3.Button.TonalButton" android:layout_width="150dp" android:layout_height="wrap_content" android:text="Nyalakan Penerimaan" />
             </LinearLayout>
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:baselineAligned="false">
+            <Button android:id="@+id/sendButton"  android:layout_width="0dp" android:layout_height="96dp" android:layout_weight="1" android:layout_marginEnd="6dp"
+                android:text="Kirim File" app:icon="@drawable/ic_file" app:iconGravity="textTop" app:cornerRadius="16dp" />
+            <Button android:id="@+id/sendFolderButton" style="@style/Widget.Material3.Button.OutlinedButton"  android:layout_width="0dp" android:layout_height="96dp" android:layout_weight="1" android:layout_marginStart="6dp"
+                android:text="Kirim Folder" app:icon="@drawable/ic_folder" app:iconGravity="textTop" app:cornerRadius="16dp" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:baselineAligned="false">
+            <Button android:id="@+id/scanButton" style="@style/Widget.Material3.Button.TonalButton" android:layout_width="0dp" android:layout_height="72dp" android:layout_weight="1" android:layout_marginEnd="6dp"
+                android:text="Scan QR Laptop" app:icon="@drawable/ic_qr" app:iconGravity="textStart" app:cornerRadius="16dp" />
+            <Button android:id="@+id/laptopsButton" style="@style/Widget.Material3.Button.TonalButton" android:layout_width="0dp" android:layout_height="72dp" android:layout_weight="1" android:layout_marginStart="6dp"
+                android:text="Laptop Tersimpan" app:icon="@drawable/ic_laptop" app:iconGravity="textStart" app:cornerRadius="16dp" />
+        </LinearLayout>
+        <Button android:id="@+id/advancedButton" style="@style/Widget.Material3.Button.TextButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Lanjutan ⌵" />
+        <EditText android:id="@+id/ipInput" android:layout_width="match_parent" android:layout_height="48dp" android:hint="IP manual (opsional)" android:inputType="text" android:visibility="gone" />
+
     </LinearLayout>
 </ScrollView>

@@ -5,6 +5,8 @@ import com.patrick.operfile.core.Protocol;
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.common.BitMatrix;
 import com.google.zxing.qrcode.QRCodeWriter;
+import javafx.animation.Timeline;
+import javafx.animation.KeyFrame;
 import javafx.animation.PauseTransition;
 import javafx.application.Application;
 import javafx.application.Platform;
@@ -33,6 +35,7 @@ import javafx.stage.DirectoryChooser;
 import javafx.scene.input.TransferMode;
 import javafx.scene.layout.Region;
 import javafx.util.Duration;
+import javafx.scene.input.KeyCombination;
 
 public class OperFileApplication extends Application implements FileReceiver.Listener {
     private final Label statusLabel = new Label("Menyiapkan...");
@@ -44,7 +47,7 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
     private final TransferProgress receiveProgress = new TransferProgress("↓ Menerima", "Diterima", this::cancelReceive);
     private final FileSender sender = new FileSender(pairing, this::onStatus, sendProgress::show, sendProgress::startFile,
             summary -> sendProgress.showDone(summary, null, null));
-    private Alert qrDialog;
+    private Dialog<ButtonType> qrDialog;
     private FileReceiver fileReceiver;
 
     private static final String PHONE = "M7,2h10v20H7zM9,5v12h6V5z";
@@ -97,8 +100,12 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
         statusCard.getStyleClass().removeAll("ok", "warning", "error");
         statusCard.getStyleClass().add(state);
         ((SVGPath) statusIcon.getChildren().get(0)).setContent(state.equals("ok") ? CHECK : ALERT);
-        statusHint.setText(isError ? "Pastikan HP dan laptop ada di Wi-Fi yang sama"
-                : isWarning ? "Periksa lalu coba lagi" : "Laptop siap mengirim dan menerima file");
+        String hint = text.contains("menjangkau") || text.contains("terputus")
+                ? "Pastikan HP dan laptop ada di Wi-Fi yang sama"
+                : isError || isWarning ? "Periksa lalu coba lagi" : "";
+        statusHint.setText(hint);
+        statusHint.setVisible(!hint.isEmpty());
+        statusHint.setManaged(!hint.isEmpty());
     }
 
     @Override
@@ -108,7 +115,7 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
         Button fileSendButton = new Button("Kirim File");
         fileSendButton.setOnAction(event -> chooseAndSend(stage));
 
-        Button qrButton = new Button("Tampilkan QR Pairing");
+        Button qrButton = new Button("Hubungkan HP");
         qrButton.setOnAction(event -> showPairingQr());
 
         Label folderLabel = new Label("Simpan ke: " + saveLocation.root());
@@ -133,6 +140,9 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
         VBox emptyState = new VBox(10, icon(PHONE), styled(new Label("Belum ada perangkat"), "heading"),
                 styled(new Label("Pindai kode QR sekali saja dari HP untuk menghubungkan."), "muted"));
         emptyState.setAlignment(Pos.CENTER);
+        emptyState.getChildren().forEach(node -> {
+            if (node instanceof Label label) label.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);
+        });
         emptyState.setPadding(new Insets(16));
         deviceList.setPlaceholder(emptyState);
         deviceList.setCellFactory(list -> new ListCell<>() {
@@ -147,6 +157,7 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
                 HBox.setHgrow(space, Priority.ALWAYS);
                 Button detail = new Button("Detail");
                 detail.setOnAction(event -> showDeviceDetail(device));
+                detail.setAccessibleText("Detail " + device.name());
                 HBox row = new HBox(12, icon(PHONE), styled(new Label(device.name()), "heading"), space, detail);
                 row.setAlignment(Pos.CENTER_LEFT);
                 row.getStyleClass().add("device");
@@ -168,7 +179,12 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
         HBox devicesHeader = new HBox(devicesTitle, spacer(), badge);
         devicesHeader.setAlignment(Pos.CENTER_LEFT);
         qrButton.setMaxWidth(Double.MAX_VALUE);
-        qrButton.getStyleClass().add("primary");
+        Runnable rankQrButton = () -> {
+            qrButton.getStyleClass().removeAll("primary", "outlined");
+            qrButton.getStyleClass().add(deviceList.getItems().isEmpty() ? "primary" : "outlined");
+        };
+        rankQrButton.run();
+        deviceList.getItems().addListener((javafx.beans.Observable observed) -> rankQrButton.run());
         qrButton.setGraphic(glyph(QR));
         Label wifiHint = styled(new Label("HP dan laptop harus di Wi-Fi yang sama"), "muted");
         VBox sidebar = new VBox(12, devicesHeader, deviceList, qrButton, wifiHint);
@@ -180,6 +196,7 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
         statusLabel.getStyleClass().add("heading");
         VBox statusText = new VBox(2, statusLabel, statusHint);
         HBox.setHgrow(statusText, Priority.ALWAYS);
+        statusText.setAlignment(Pos.CENTER_LEFT);
         statusCard.getChildren().setAll(statusIcon, statusText);
         statusCard.setAlignment(Pos.CENTER_LEFT);
         statusCard.getStyleClass().add("card");
@@ -216,7 +233,7 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
         }
         HBox transfers = new HBox(12, sendProgress, receiveProgress);
 
-        VBox content = new VBox(12, statusCard, sendButtons, dropZone, saveRow, advanced, transfers);
+        VBox content = new VBox(12, statusCard, transfers, sendButtons, dropZone, saveRow, advanced);
         content.setPadding(new Insets(20));
         BorderPane root = new BorderPane(scrollable(content));
         root.setLeft(sidebar);
@@ -225,19 +242,31 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
         Scene scene = new Scene(root, 980, 700);
         scene.getStylesheets().add(getClass().getResource("/operfile.css").toExternalForm());
         stage.setScene(scene);
+        scene.getAccelerators().put(KeyCombination.keyCombination("Shortcut+O"), fileSendButton::fire);
+        scene.getAccelerators().put(KeyCombination.keyCombination("Shortcut+Shift+O"), folderSendButton::fire);
+        fileSendButton.setTooltip(new Tooltip("Kirim file (Ctrl+O)"));
+        folderSendButton.setTooltip(new Tooltip("Kirim folder (Ctrl+Shift+O)"));
+        stage.setMinWidth(820);
+        stage.setMinHeight(560);
         stage.setTitle("OperFile");
         stage.show();
+        scene.getRoot().requestFocus();
 
         fileReceiver = new FileReceiver(pairing, saveLocation, this);
         startBackground(fileReceiver);
     }
 
     private void showDeviceDetail(DeviceStore.Device device) {
-        ButtonType rename = new ButtonType("Ubah Nama");
-        ButtonType remove = new ButtonType("Hapus");
-        Alert dialog = new Alert(Alert.AlertType.NONE, "IP terakhir: " + device.lastAddress()
-                + "\nID: " + device.fingerprint().substring(0, 6), rename, remove, ButtonType.CLOSE);
-        dialog.setHeaderText(device.name());
+        ButtonType close = new ButtonType("Tutup", ButtonBar.ButtonData.CANCEL_CLOSE);
+        ButtonType remove = new ButtonType("Hapus", ButtonBar.ButtonData.OTHER);
+        ButtonType rename = new ButtonType("Ubah Nama", ButtonBar.ButtonData.OK_DONE);
+        VBox body = new VBox(4, styled(new Label("IP terakhir"), "muted"),
+                styled(new Label(device.lastAddress()), "mono"), styled(new Label("ID perangkat"), "muted"),
+                styled(new Label(device.fingerprint().substring(0, 6)), "mono"));
+        body.getStyleClass().add("panel");
+        Dialog<ButtonType> dialog = styledDialog(device.name(), PHONE, body, close, remove, rename);
+        paint(dialog, remove, "danger");
+        paint(dialog, rename, "primary");
         deviceList.getSelectionModel().select(device);
         dialog.showAndWait().ifPresent(choice -> {
             if (choice == rename) renameSelectedDevice();
@@ -251,8 +280,14 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
             statusLabel.setText("Pilih perangkat dulu");
             return;
         }
-        TextInputDialog dialog = new TextInputDialog(device.name());
-        dialog.setHeaderText("Nama baru");
+        TextField nameField = new TextField(device.name());
+        ButtonType cancel = new ButtonType("Batal", ButtonBar.ButtonData.CANCEL_CLOSE);
+        ButtonType save = new ButtonType("Simpan", ButtonBar.ButtonData.OK_DONE);
+        Dialog<String> dialog = styledDialog("Ubah Nama Perangkat", null,
+                new VBox(6, styled(new Label("Nama panggilan perangkat"), "muted"), nameField), cancel, save);
+        paint(dialog, save, "primary");
+        dialog.setResultConverter(type -> type == save ? nameField.getText() : null);
+        Platform.runLater(nameField::requestFocus);
         dialog.showAndWait().ifPresent(input -> {
             String newName = input.trim();
             if (newName.isEmpty()) {
@@ -282,9 +317,14 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
             statusLabel.setText("Pilih perangkat dulu");
             return;
         }
-        Alert dialog = new Alert(Alert.AlertType.CONFIRMATION,
-                "Hapus " + device.name() + "?", ButtonType.YES, ButtonType.NO);
-        if (dialog.showAndWait().orElse(ButtonType.NO) != ButtonType.YES) return;
+        ButtonType cancel = new ButtonType("Batal", ButtonBar.ButtonData.CANCEL_CLOSE);
+        ButtonType remove = new ButtonType("Hapus Perangkat", ButtonBar.ButtonData.OK_DONE);
+        Dialog<ButtonType> dialog = styledDialog("Hapus Perangkat?", TRASH, new VBox(styled(new Label(
+                        device.name() + " akan dihapus. Anda perlu scan QR lagi untuk menyambungkan ulang."),
+                "muted")), cancel, remove);
+        paint(dialog, remove, "danger");
+        makeSafeDefault(dialog, cancel, remove);
+        if (dialog.showAndWait().orElse(cancel) != remove) return;
         try {
             pairing.remove(device.fingerprint());
             phoneIpField.clear();
@@ -353,19 +393,32 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
             throws Exception {
         CompletableFuture<Boolean> answer = new CompletableFuture<>();
         Platform.runLater(() -> {
-            Alert dialog = new Alert(Alert.AlertType.CONFIRMATION,
-                    "Terima " + summary.fileName() + " ("
-                            + Protocol.formatSize(summary.sizeInBytes()) + ")?",
-                    ButtonType.YES, ButtonType.NO);
+            VBox count = new VBox(2, styled(new Label("Jumlah item"), "muted"),
+                    styled(new Label(files.size() + " file"), "heading"));
+            VBox total = new VBox(2, styled(new Label("Total ukuran"), "muted"),
+                    styled(new Label(Protocol.formatSize(summary.sizeInBytes())), "heading"));
+            HBox stats = new HBox(count, spacer(), total);
+            stats.getStyleClass().add("panel");
+            VBox body = new VBox(12, styled(new Label(summary.fileName()), "heading"), stats);
+            ButtonType reject = new ButtonType("Tolak", ButtonBar.ButtonData.CANCEL_CLOSE);
+            ButtonType accept = new ButtonType("Terima", ButtonBar.ButtonData.OK_DONE);
+            Dialog<ButtonType> dialog = styledDialog("Terima File Masuk?", DOWNLOAD, body, reject, accept);
+            paint(dialog, accept, "primary");
+            makeSafeDefault(dialog, reject, accept);
             if (files.size() > 1) {
                 ListView<String> list = new ListView<>();
                 for (Protocol.FileInfo file : files) {
-                    list.getItems().add(file.fileName() + " (" + Protocol.formatSize(file.sizeInBytes()) + ")");
+                    list.getItems().add(file.fileName() + "   " + Protocol.formatSize(file.sizeInBytes()));
                 }
-                list.setPrefSize(450, 250);
-                dialog.getDialogPane().setExpandableContent(list);
+                list.setPrefHeight(220);
+                TitledPane details = new TitledPane("Lihat daftar file (" + files.size() + " item)", list);
+                details.setExpanded(false);
+                details.setAnimated(false);
+                details.expandedProperty().addListener((observed, old, open) -> Platform.runLater(
+                        () -> dialog.getDialogPane().getScene().getWindow().sizeToScene()));
+                body.getChildren().add(details);
             }
-            answer.complete(dialog.showAndWait().orElse(ButtonType.NO) == ButtonType.YES);
+            answer.complete(dialog.showAndWait().orElse(reject) == accept);
             refreshDevices();
         });
         return answer.get();
@@ -395,27 +448,37 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
     }
 
     private Optional<DeviceStore.Device> chooseDevice() {
-        Map<String, DeviceStore.Device> choices = new LinkedHashMap<>();
+        List<DeviceStore.Device> devices;
         try {
-            for (DeviceStore.Device device : pairing.devices()) {
-                String label = device.name();
-                if (choices.containsKey(label)) {
-                    label += " [" + device.fingerprint().substring(0, 6) + "]";
-                }
-                choices.put(label, device);
-            }
+            devices = List.copyOf(pairing.devices());
         } catch (IOException e) {
             statusLabel.setText(ErrorMessages.from(e));
             return Optional.empty();
         }
-        if (choices.isEmpty()) {
+        if (devices.isEmpty()) {
             statusLabel.setText("Belum ada perangkat. Pairing dulu.");
             return Optional.empty();
         }
-        ChoiceDialog<String> dialog = new ChoiceDialog<>(
-                choices.keySet().iterator().next(), choices.keySet());
-        dialog.setHeaderText("Kirim ke");
-        return dialog.showAndWait().map(choices::get);
+        VBox body = new VBox(8, styled(new Label("Pilih HP tujuan:"), "muted"));
+        ButtonType cancel = new ButtonType("Batal", ButtonBar.ButtonData.CANCEL_CLOSE);
+        Dialog<DeviceStore.Device> dialog = styledDialog("Pilih Perangkat Tujuan", null, body, cancel);
+        dialog.setResultConverter(type -> null);
+        for (DeviceStore.Device device : devices) {
+            Label name = styled(new Label(device.name()), "heading");
+            HBox row = new HBox(12, icon(PHONE), name, spacer(), styled(new Label("Kirim →"), "accent"));
+            row.setAlignment(Pos.CENTER_LEFT);
+            Button choice = new Button();
+            choice.setGraphic(row);
+            choice.getStyleClass().add("outlined");
+            choice.setMaxWidth(Double.MAX_VALUE);
+            row.setPrefWidth(380);
+            choice.setOnAction(event -> {
+                dialog.setResult(device);
+                dialog.close();
+            });
+            body.getChildren().add(choice);
+        }
+        return dialog.showAndWait();
     }
 
     private void send(DeviceStore.Device device, List<File> files) {
@@ -451,10 +514,40 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
         chooseDevice().ifPresent(device -> send(device, files));
     }
 
+    private static final String DOWNLOAD = "M9,3h6v7h4l-7,7l-7,-7h4zM5,18h14v3H5z";
+    private static final String TRASH = "M9,3h6l1,2h4v2H4V5h4zM6,9h12l-1,12H7z";
+    private static final String CLOCK = "M12,2a10,10 0,1 0,0 20a10,10 0,1 0,0 -20zM11,6h2v5.6l4,2.4l-1,1.7l-5,-3z";
+
+    private <T> Dialog<T> styledDialog(String title, String iconPath, VBox body, ButtonType... buttons) {
+        Dialog<T> dialog = new Dialog<>();
+        dialog.initOwner(deviceList.getScene().getWindow());
+        dialog.setTitle("OperFile");
+        DialogPane pane = dialog.getDialogPane();
+        pane.getStylesheets().add(getClass().getResource("/operfile.css").toExternalForm());
+        pane.getStyleClass().add("sheet");
+        Label heading = styled(new Label(title), "title");
+        HBox header = new HBox(12, heading);
+        if (iconPath != null) header.getChildren().add(0, icon(iconPath));
+        header.setAlignment(Pos.CENTER_LEFT);
+        VBox content = new VBox(16, header, body);
+        content.setPrefWidth(420);
+        pane.setContent(content);
+        pane.getButtonTypes().setAll(buttons);
+        return dialog;
+    }
+
+    private static void makeSafeDefault(Dialog<?> dialog, ButtonType safe, ButtonType risky) {
+        ((Button) dialog.getDialogPane().lookupButton(risky)).setDefaultButton(false);
+        ((Button) dialog.getDialogPane().lookupButton(safe)).setDefaultButton(true);
+    }
+
+    private static void paint(Dialog<?> dialog, ButtonType type, String style) {
+        dialog.getDialogPane().lookupButton(type).getStyleClass().add(style);
+    }
+
     private void showPairingQr() {
         boolean[] renewRequested = {false};
-        PauseTransition expiry = new PauseTransition(
-                Duration.millis(Pairing.TOKEN_LIFETIME.toMillis()));
+        Timeline countdown = new Timeline();
         try {
             BitMatrix matrix = new QRCodeWriter().encode(
                     pairing.newQrContent(), BarcodeFormat.QR_CODE, 320, 320);
@@ -464,29 +557,48 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
                     image.getPixelWriter().setColor(x, y, matrix.get(x, y) ? Color.BLACK : Color.WHITE);
                 }
             }
-            qrDialog = new Alert(Alert.AlertType.INFORMATION);
-            qrDialog.setHeaderText("Scan dari aplikasi HP");
-            qrDialog.setGraphic(null);
-            Label hint = new Label("Menunggu HP... biarkan jendela ini terbuka");
-            ProgressIndicator spinner = new ProgressIndicator();
-            VBox content = new VBox(10, new ImageView(image), spinner, hint);
-            content.setAlignment(Pos.CENTER);
-            qrDialog.getDialogPane().setContent(content);
-            expiry.setOnFinished(event -> {
+            ImageView code = new ImageView(image);
+            code.setFitWidth(240);
+            code.setFitHeight(240);
+            VBox steps = new VBox(4, styled(new Label("Petunjuk cepat"), "heading"),
+                    new Label("1. Buka OperFile di HP."),
+                    new Label("2. Ketuk Scan QR Laptop, lalu arahkan ke kode ini."));
+            steps.getStyleClass().add("panel");
+            Label waiting = styled(new Label(), "accent");
+            VBox body = new VBox(14, code, steps, waiting);
+            body.setAlignment(Pos.CENTER);
+            ButtonType close = new ButtonType("Tutup", ButtonBar.ButtonData.CANCEL_CLOSE);
+            qrDialog = styledDialog("Hubungkan HP Android", null, body, close);
+
+            int[] left = {(int) Pairing.TOKEN_LIFETIME.toSeconds()};
+            Runnable tick = () -> waiting.setText(String.format(Locale.ROOT,
+                    "Menunggu pemindaian (%02d:%02d)", left[0] / 60, left[0] % 60));
+            tick.run();
+            countdown.getKeyFrames().add(new KeyFrame(Duration.seconds(1), event -> {
+                left[0]--;
+                tick.run();
+                if (left[0] > 0) return;
+                countdown.stop();
                 pairing.cancelToken();
-                Button renew = new Button("Buat QR baru");
-                renew.setOnAction(click -> {
-                    renewRequested[0] = true;
-                    qrDialog.close();
+                ButtonType cancel = new ButtonType("Batal", ButtonBar.ButtonData.CANCEL_CLOSE);
+                ButtonType renew = new ButtonType("Buat QR baru", ButtonBar.ButtonData.OK_DONE);
+                qrDialog.getDialogPane().getButtonTypes().setAll(cancel, renew);
+                paint(qrDialog, renew, "primary");
+                qrDialog.setResultConverter(type -> {
+                    renewRequested[0] = type == renew;
+                    return type;
                 });
-                content.getChildren().setAll(new Label("QR sudah kedaluwarsa"), renew);
-            });
-            expiry.play();
+                body.getChildren().setAll(icon(CLOCK), styled(new Label("Waktu habis"), "heading"),
+                        styled(new Label("Demi keamanan, kode QR hanya berlaku "
+                                + Pairing.TOKEN_LIFETIME.toMinutes() + " menit."), "muted"));
+            }));
+            countdown.setCycleCount(Timeline.INDEFINITE);
+            countdown.play();
             qrDialog.showAndWait();
         } catch (Exception e) {
             statusLabel.setText(ErrorMessages.from(e));
         } finally {
-            expiry.stop();
+            countdown.stop();
             qrDialog = null;
             pairing.cancelToken();
         }

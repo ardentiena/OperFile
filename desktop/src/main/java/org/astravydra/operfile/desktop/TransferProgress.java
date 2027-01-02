@@ -44,7 +44,16 @@ class TransferProgress extends VBox {
         });
         javafx.scene.layout.Region space = new javafx.scene.layout.Region();
         HBox.setHgrow(space, javafx.scene.layout.Priority.ALWAYS);
-        HBox header = new HBox(8, titleLabel, space, cancelButton);
+        Button dismiss = new Button("✕");
+        dismiss.setAccessibleText("Tutup kartu");
+        dismiss.setTooltip(new javafx.scene.control.Tooltip("Tutup"));
+        dismiss.visibleProperty().bind(cancelButton.visibleProperty().not());
+        dismiss.managedProperty().bind(dismiss.visibleProperty());
+        dismiss.setOnAction(event -> {
+            isDone = false;
+            setVisible(false);
+        });
+        HBox header = new HBox(8, titleLabel, space, cancelButton, dismiss);
         titleLabel.getStyleClass().add("accent");
         fileLabel.getStyleClass().add("heading");
         cancelButton.getStyleClass().add("danger");

@@ -1,6 +1,6 @@
 .root {
     -of-primary: #0F766E; -of-bg: #F8FAFC; -of-surface: #FFFFFF; -of-variant: #F1F5F9;
-    -of-text: #0F172A; -of-muted: #64748B; -of-outline: #CBD5E1; -of-secondary: #E2E8F0;
+    -of-text: #0F172A; -of-muted: #475569; -of-outline: #CBD5E1; -of-secondary: #E2E8F0;
     -fx-font-family: "Segoe UI"; -fx-font-size: 13px; -fx-background-color: -of-bg;
 }
 .label { -fx-text-fill: -of-text; }
@@ -53,3 +53,12 @@
 .titled-pane > .title { -fx-font-size: 13px; }
 .card.warning .icon-box { -fx-background-color: #FEF3C7; }
 .card.error .icon-box { -fx-background-color: #FEE2E2; }
+.dialog-pane.sheet { -fx-background-color: -of-surface; -fx-padding: 8; }
+.dialog-pane.sheet > .content { -fx-padding: 16; }
+.dialog-pane.sheet > .button-bar > .container { -fx-padding: 8 16 12 16; }
+.panel { -fx-background-color: -of-bg; -fx-background-radius: 12; -fx-border-color: -of-outline; -fx-border-radius: 12; -fx-padding: 12; }
+.dialog-pane .button.primary { -fx-background-color: -of-primary; -fx-text-fill: white; }
+.dialog-pane .button.danger { -fx-background-color: #FEE2E2; -fx-text-fill: #B91C1C; -fx-padding: 8 14; }
+
+.button:focused, .button.primary:focused { -fx-border-color: #0F172A; -fx-border-width: 2; -fx-border-radius: 8; }
+.button.danger { -fx-min-height: 32; }
