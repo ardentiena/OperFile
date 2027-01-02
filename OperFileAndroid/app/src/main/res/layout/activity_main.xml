@@ -5,13 +5,14 @@
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="16dp">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
             <ImageView android:layout_width="48dp" android:layout_height="48dp" android:padding="12dp" android:background="@drawable/bg_logo" android:src="@drawable/ic_swap" app:tint="?attr/colorOnPrimary" android:importantForAccessibility="no" />
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingStart="12dp">
+            <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical" android:paddingStart="12dp">
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="OperFile" android:textSize="22sp" android:textStyle="bold" />
                 <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center_vertical">
                     <TextView android:id="@+id/ipText" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="13sp" android:fontFamily="monospace" />
                     <ImageButton android:id="@+id/ipToggle" android:layout_width="48dp" android:layout_height="48dp" android:background="?attr/selectableItemBackgroundBorderless" android:src="@drawable/ic_eye" app:tint="?attr/colorOnSurfaceVariant" android:contentDescription="Tampilkan atau sembunyikan IP" />
                 </LinearLayout>
             </LinearLayout>
+            <ImageButton android:id="@+id/themeToggle" android:layout_width="48dp" android:layout_height="48dp" android:background="?attr/selectableItemBackgroundBorderless" app:tint="?attr/colorOnSurfaceVariant" android:contentDescription="Ganti tema" />
         </LinearLayout>
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/statusCard"

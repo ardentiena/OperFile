@@ -48,6 +48,8 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
             summary -> sendProgress.showDone(summary, null, null));
     private Stage qrDialog;
     private Stage window;
+    private final java.nio.file.Path themeFile =
+            java.nio.file.Path.of(System.getProperty("user.home"), ".operfile", "theme");
     private final Set<String> revealedDevices = new HashSet<>();
     private FileReceiver fileReceiver;
 
@@ -75,6 +77,18 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
         statusHint.setText(hint);
         statusHint.setVisible(!hint.isEmpty());
         statusHint.setManaged(!hint.isEmpty());
+    }
+
+    private javafx.scene.Parent root() {
+        return statusCard.getScene().getRoot();
+    }
+
+    private void applyTheme(Button themeButton, boolean isDark) {
+        javafx.scene.Parent sceneRoot = themeButton.getScene().getRoot();
+        sceneRoot.getStyleClass().remove("dark");
+        if (isDark) sceneRoot.getStyleClass().add("dark");
+        themeButton.setGraphic(Ui.glyph(isDark ? Ui.SUN : Ui.MOON, 16));
+        themeButton.setAccessibleText(isDark ? "Ganti ke mode terang" : "Ganti ke mode gelap");
     }
 
     private String addressText(DeviceStore.Device device) {
@@ -224,7 +238,21 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
         badge.setWrapText(false);
         badge.textProperty().bind(Bindings.createStringBinding(
                 () -> deviceList.getItems().size() + " HP", deviceList.getItems()));
-        HBox devicesHeader = Ui.row(8, Ui.label("PERANGKAT TERHUBUNG", "section"), Ui.spacer(), badge);
+        Button themeButton = Ui.button("", "eye");
+        badge.setMinWidth(Region.USE_PREF_SIZE);
+        themeButton.setOnAction(event -> {
+            boolean isDark = !root().getStyleClass().contains("dark");
+            applyTheme(themeButton, isDark);
+            try {
+                Files.createDirectories(themeFile.getParent());
+                Files.writeString(themeFile, isDark ? "dark" : "light");
+            } catch (IOException e) {
+                statusLabel.setText("Tema tidak bisa disimpan");
+            }
+        });
+        Label sectionTitle = Ui.label("PERANGKAT TERHUBUNG", "section");
+        sectionTitle.setWrapText(false);
+        HBox devicesHeader = Ui.row(8, sectionTitle, Ui.spacer(), badge, themeButton);
         qrButton.setMaxWidth(Double.MAX_VALUE);
         qrButton.setGraphic(Ui.glyph(Ui.QR, 16));
         Label wifiHint = Ui.label("Pastikan HP & laptop terhubung ke Wi-Fi yang sama", "muted");
@@ -279,6 +307,13 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
         Scene scene = new Scene(root, 1000, 740);
         scene.getAccelerators().put(KeyCombination.keyCombination("Shortcut+O"), fileSendButton::fire);
         scene.getAccelerators().put(KeyCombination.keyCombination("Shortcut+Shift+O"), folderSendButton::fire);
+        boolean isDarkSaved = false;
+        try {
+            isDarkSaved = Files.exists(themeFile) && Files.readString(themeFile).trim().equals("dark");
+        } catch (IOException e) {
+            statusLabel.setText("Tema tersimpan tidak bisa dibaca");
+        }
+        applyTheme(themeButton, isDarkSaved);
         scene.getStylesheets().add(getClass().getResource("/operfile.css").toExternalForm());
         stage.setScene(scene);
         stage.setTitle("OperFile");

@@ -32,6 +32,8 @@ final class Ui {
     static final String CLOCK = "M12,3A9,9 0 1 1 11.9,3ZM12,7V12L15,14";
     static final String EYE = "M2,12C5,6.5 8.5,5 12,5S19,6.5 22,12C19,17.5 15.5,19 12,19S5,17.5 2,12ZM12,9A3,3 0 1 1 11.9,9Z";
     static final String EYE_OFF = EYE + "M3,3L21,21";
+    static final String SUN = "M12,7A5,5 0 1 1 11.9,7ZM12,1V3M12,21V23M1,12H3M21,12H23M4,4L6,6M18,18L20,20M20,4L18,6M6,18L4,20";
+    static final String MOON = "M21,13A9,9 0 1 1 11,3A7,7 0 0 0 21,13Z";
     static final String CHEVRON = "M6,9L12,15L18,9";
 
     private Ui() {
@@ -125,6 +127,7 @@ final class Ui {
         scrim.getStyleClass().add("scrim");
         Scene scene = new Scene(scrim, main.getWidth(), main.getHeight(), Color.TRANSPARENT);
         scene.getStylesheets().setAll(main.getStylesheets());
+        if (main.getRoot().getStyleClass().contains("dark")) scrim.getStyleClass().add("dark");
         scene.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
             if (event.getCode() == KeyCode.ESCAPE) dialog.close();
         });

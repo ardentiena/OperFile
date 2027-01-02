@@ -15,6 +15,7 @@ import android.widget.TextView;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.app.AppCompatDelegate;
 import androidx.core.content.IntentCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -137,6 +138,11 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        android.content.SharedPreferences settings = getSharedPreferences("settings", MODE_PRIVATE);
+        if (settings.contains("isDark")) {
+            AppCompatDelegate.setDefaultNightMode(settings.getBoolean("isDark", false)
+                    ? AppCompatDelegate.MODE_NIGHT_YES : AppCompatDelegate.MODE_NIGHT_NO);
+        }
         super.onCreate(savedInstanceState);
         WindowCompat.enableEdgeToEdge(getWindow());
         setContentView(R.layout.activity_main);
@@ -144,6 +150,22 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
             Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
             view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
             return insets;
+        });
+
+        boolean isDark = (getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        androidx.core.view.WindowInsetsControllerCompat bars =
+                WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        bars.setAppearanceLightStatusBars(!isDark);
+        bars.setAppearanceLightNavigationBars(!isDark);
+        android.widget.ImageButton themeToggle = findViewById(R.id.themeToggle);
+        themeToggle.setImageResource(isDark ? R.drawable.ic_sun : R.drawable.ic_moon);
+        themeToggle.setContentDescription(isDark ? "Ganti ke mode terang" : "Ganti ke mode gelap");
+        themeToggle.setOnClickListener(view -> {
+            getSharedPreferences("settings", MODE_PRIVATE).edit().putBoolean("isDark", !isDark).apply();
+            AppCompatDelegate.setDefaultNightMode(isDark
+                    ? AppCompatDelegate.MODE_NIGHT_NO : AppCompatDelegate.MODE_NIGHT_YES);
         });
 
         statusText = findViewById(R.id.statusText);
