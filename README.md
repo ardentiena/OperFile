@@ -8,6 +8,21 @@ Send files and folders between a Windows laptop and an Android phone over your l
 
 The app interface is in Indonesian.
 
+## Screenshots
+
+### Desktop
+
+| Light | Dark |
+|---|---|
+| ![Desktop light](docs/screenshots/desktop.png) | ![Desktop dark](docs/screenshots/desktop-dark.png) |
+
+### Android
+
+<p>
+  <img src="docs/screenshots/android.jpg" alt="Android light" width="300">
+  <img src="docs/screenshots/android-dark.jpg" alt="Android dark" width="300">
+</p>
+
 ## Features
 
 **Transfer**
