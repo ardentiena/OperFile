@@ -1,64 +1,91 @@
 .root {
     -of-primary: #0F766E; -of-bg: #F8FAFC; -of-surface: #FFFFFF; -of-variant: #F1F5F9;
-    -of-text: #0F172A; -of-muted: #475569; -of-outline: #CBD5E1; -of-secondary: #E2E8F0;
+    -of-text: #0F172A; -of-muted: #64748B; -of-outline: #E2E8F0;
     -fx-font-family: "Segoe UI"; -fx-font-size: 13px; -fx-background-color: -of-bg;
 }
 .label { -fx-text-fill: -of-text; }
-.title { -fx-font-size: 20px; -fx-font-weight: bold; }
 .muted { -fx-text-fill: -of-muted; -fx-font-size: 12px; }
+.heading { -fx-font-size: 14px; -fx-font-weight: bold; }
+.title { -fx-font-size: 16px; -fx-font-weight: bold; }
+.section { -fx-font-weight: bold; -fx-text-fill: -of-muted; }
+.badge { -fx-background-color: #F0FDFA; -fx-background-radius: 20; -fx-padding: 2 10; -fx-text-fill: -of-primary; -fx-font-weight: bold; }
+.mono { -fx-font-family: "Consolas"; -fx-font-size: 12px; }
+.glyph { -fx-fill: transparent; -fx-stroke: -of-primary; -fx-stroke-width: 2; -fx-stroke-line-cap: round; -fx-stroke-line-join: round; }
 .button {
-    -fx-background-color: -of-secondary; -fx-background-radius: 8; -fx-text-fill: -of-text;
-    -fx-font-weight: bold; -fx-padding: 8 14; -fx-cursor: hand;
+    -fx-background-color: -of-variant; -fx-background-radius: 10; -fx-border-color: transparent; -fx-border-radius: 10;
+    -fx-text-fill: -of-text; -fx-font-weight: bold; -fx-padding: 8 14; -fx-cursor: hand;
 }
 .button:hover { -fx-opacity: 0.88; }
-.button:focused { -fx-border-color: -of-primary; -fx-border-radius: 8; }
-.primary { -fx-background-color: -of-primary; -fx-text-fill: white; }
-.card {
-    -fx-background-color: -of-surface; -fx-background-radius: 12;
-    -fx-border-color: -of-outline; -fx-border-radius: 12; -fx-padding: 16;
-}
-.sidebar { -fx-background-color: -of-surface; -fx-border-color: -of-outline; -fx-border-width: 0 1 0 0; -fx-padding: 20; }
-.dropzone {
-    -fx-background-color: -of-variant; -fx-background-radius: 12; -fx-padding: 24;
-    -fx-border-color: -of-outline; -fx-border-width: 2; -fx-border-radius: 12;
-    -fx-border-style: segments(8, 6) line-cap round;
-}
-.icon-box { -fx-background-color: #CCFBF1; -fx-background-radius: 10; -fx-padding: 10; -fx-min-width: 44; -fx-min-height: 44; }
-.glyph { -fx-fill: -of-primary; }
-.primary .glyph { -fx-fill: white; }
-.heading { -fx-font-size: 15px; -fx-font-weight: bold; }
-.section { -fx-font-weight: bold; -fx-text-fill: -of-muted; }
-.badge { -fx-background-color: #CCFBF1; -fx-background-radius: 10; -fx-padding: 2 8; -fx-text-fill: -of-primary; -fx-font-weight: bold; }
-.accent { -fx-text-fill: -of-primary; -fx-font-weight: bold; }
-.mono { -fx-font-family: "Consolas"; }
-.big { -fx-padding: 16; -fx-font-size: 15px; -fx-graphic-text-gap: 10; }
-.outlined { -fx-background-color: -of-surface; -fx-border-color: -of-outline; -fx-border-radius: 8; }
-.danger { -fx-background-color: #FEE2E2; -fx-text-fill: #B91C1C; -fx-padding: 4 12; }
-.device { -fx-background-color: -of-surface; -fx-background-radius: 12; -fx-border-color: -of-outline; -fx-border-radius: 12; -fx-padding: 10; }
-.card.ok { -fx-background-color: #F0FDF4; -fx-border-color: #86EFAC; }
+.button:focused { -fx-border-color: -of-primary; -fx-border-width: 2; }
+.button.primary { -fx-background-color: -of-primary; -fx-text-fill: white; }
+.button.primary .label { -fx-text-fill: white; }
+.button.primary .glyph { -fx-stroke: white; }
+.button.primary:focused { -fx-border-color: #5EEAD4; }
+.button.success { -fx-background-color: #15803D; -fx-text-fill: white; }
+.button.destructive { -fx-background-color: #BE123C; -fx-text-fill: white; }
+.button.outlined { -fx-background-color: -of-surface; -fx-border-color: #CBD5E1; }
+.button.big { -fx-min-height: 52; -fx-background-radius: 12; -fx-border-radius: 12; -fx-padding: 0 14; }
+.kbd { -fx-font-family: "Consolas"; -fx-font-size: 11px; -fx-padding: 2 6; -fx-background-radius: 5; -fx-background-color: -of-variant; -fx-text-fill: -of-muted; }
+.button.primary .kbd { -fx-background-color: #115E59; -fx-text-fill: #CCFBF1; }
+.amber .glyph { -fx-stroke: #D97706; }
+.sidebar { -fx-background-color: -of-surface; -fx-border-color: -of-outline; -fx-border-width: 0 1 0 0; -fx-padding: 16; }
+.empty { -fx-background-color: -of-bg; -fx-background-radius: 12; -fx-border-color: #CBD5E1; -fx-border-radius: 12; -fx-border-style: dashed; -fx-padding: 22 18; }
+.icon-box { -fx-background-color: #CCFBF1; -fx-background-radius: 10; }
+.icon-box.round { -fx-background-radius: 22; }
+.icon-box.neutral { -fx-background-color: #E2E8F0; }
+.icon-box.neutral .glyph { -fx-stroke: #475569; }
+.icon-box.danger { -fx-background-color: #FFE4E6; }
+.icon-box.danger .glyph { -fx-stroke: #BE123C; }
+.icon-box.warning { -fx-background-color: #FEF3C7; }
+.icon-box.warning .glyph { -fx-stroke: #B45309; }
+.card { -fx-background-color: -of-surface; -fx-background-radius: 12; -fx-border-color: -of-outline; -fx-border-radius: 12; -fx-padding: 14; }
+.card.ok { -fx-background-color: #F0FDFA; -fx-border-color: #99F6E4; }
 .card.warning { -fx-background-color: #FFFBEB; -fx-border-color: #FCD34D; }
-.card.error { -fx-background-color: #FEF2F2; -fx-border-color: #FCA5A5; }
-.card.warning .glyph { -fx-fill: #B45309; }
-.card.error .glyph { -fx-fill: #B91C1C; }
-.titled-pane > .title { -fx-background-color: -of-surface; -fx-background-radius: 12; -fx-border-color: -of-outline; -fx-border-radius: 12; -fx-padding: 12 16; }
-.titled-pane > .content { -fx-background-color: -of-surface; -fx-border-color: -of-outline; }
-.text-field { -fx-background-radius: 8; -fx-border-color: -of-outline; -fx-border-radius: 8; -fx-padding: 8 12; }
-.dropzone-active { -fx-background-color: #CCFBF1; -fx-border-color: -of-primary; }
+.card.error { -fx-background-color: #FFF1F2; -fx-border-color: #FECDD3; }
+.device { -fx-background-color: -of-bg; -fx-background-radius: 12; -fx-border-color: -of-outline; -fx-border-radius: 12; -fx-padding: 12; }
+.device .button { -fx-background-color: white; -fx-border-color: -of-outline; -fx-border-radius: 8; -fx-background-radius: 8; -fx-font-size: 11px; -fx-padding: 6 8; }
+.device .button.remove { -fx-text-fill: #BE123C; }
+.device .remove .glyph { -fx-stroke: #BE123C; }
+.device .button .glyph { -fx-stroke-width: 2.4; }
+.device .icon-box { -fx-background-color: #E2E8F0; }
+.device .icon-box .glyph { -fx-stroke: #475569; }
 .list-view { -fx-background-color: transparent; -fx-padding: 0; }
-.list-cell { -fx-background-color: transparent; -fx-padding: 8 4; }
-.list-cell:filled:selected { -fx-background-color: -of-variant; -fx-background-radius: 8; }
+.list-cell { -fx-background-color: transparent; -fx-padding: 4 0; }
+.list-cell:filled:selected { -fx-background-color: transparent; }
+.list-cell:selected .device { -fx-background-color: #F0FDFA; -fx-border-color: -of-primary; -fx-border-width: 2; }
+.list-cell:selected .device .icon-box { -fx-background-color: -of-primary; }
+.list-cell:selected .device .icon-box .glyph { -fx-stroke: white; }
+.dropzone { -fx-background-color: -of-surface; -fx-background-radius: 14; -fx-padding: 22; -fx-cursor: hand;
+    -fx-border-color: #CBD5E1; -fx-border-width: 2; -fx-border-radius: 14; -fx-border-style: segments(8, 6) line-cap round; }
+.dropzone:hover, .dropzone-active { -fx-background-color: #F0FDFA; -fx-border-color: -of-primary; }
+.button.disclosure { -fx-background-color: transparent; -fx-padding: 12 14; }
+.disclosure .glyph, .neutral-glyph .glyph { -fx-stroke: -of-muted; }
+.panel { -fx-background-color: -of-surface; -fx-background-radius: 12; -fx-border-color: -of-outline; -fx-border-radius: 12; }
+.text-field { -fx-background-color: -of-bg; -fx-background-radius: 10; -fx-border-color: #CBD5E1; -fx-border-radius: 10; -fx-padding: 9 12; }
+.text-field:focused { -fx-border-color: -of-primary; }
+.scroll-pane, .scroll-pane > .viewport { -fx-background-color: transparent; -fx-background: transparent; }
+.accent { -fx-text-fill: -of-primary; -fx-font-weight: bold; }
+.file-name { -fx-font-weight: bold; }
+.button.cancel { -fx-background-color: #FFF1F2; -fx-border-color: #FECDD3; -fx-text-fill: #BE123C; -fx-padding: 3 10; -fx-font-size: 11px; }
+.progress-bar { -fx-pref-height: 9; -fx-min-height: 9; }
 .progress-bar > .track { -fx-background-color: -of-variant; -fx-background-radius: 8; }
-.progress-bar > .bar { -fx-background-color: -of-primary; -fx-background-radius: 8; -fx-background-insets: 0; -fx-padding: 4; }
-.scroll-pane, .scroll-pane > .viewport { -fx-background-color: transparent; }
-.titled-pane > .title { -fx-font-size: 13px; }
-.card.warning .icon-box { -fx-background-color: #FEF3C7; }
-.card.error .icon-box { -fx-background-color: #FEE2E2; }
-.dialog-pane.sheet { -fx-background-color: -of-surface; -fx-padding: 8; }
-.dialog-pane.sheet > .content { -fx-padding: 16; }
-.dialog-pane.sheet > .button-bar > .container { -fx-padding: 8 16 12 16; }
-.panel { -fx-background-color: -of-bg; -fx-background-radius: 12; -fx-border-color: -of-outline; -fx-border-radius: 12; -fx-padding: 12; }
-.dialog-pane .button.primary { -fx-background-color: -of-primary; -fx-text-fill: white; }
-.dialog-pane .button.danger { -fx-background-color: #FEE2E2; -fx-text-fill: #B91C1C; -fx-padding: 8 14; }
-
-.button:focused, .button.primary:focused { -fx-border-color: #0F172A; -fx-border-width: 2; -fx-border-radius: 8; }
-.button.danger { -fx-min-height: 32; }
+.progress-bar > .bar { -fx-background-color: linear-gradient(from 0px 0px to 10px 10px, repeat, #0F766E 50%, #14857C 50%); -fx-background-radius: 8; -fx-background-insets: 0; -fx-padding: 4; }
+.card.receive .accent { -fx-text-fill: #15803D; }
+.card.receive .glyph { -fx-stroke: #15803D; }
+.card.receive .cancel .label { -fx-text-fill: #BE123C; }
+.card.receive .progress-bar > .bar { -fx-background-color: linear-gradient(from 0px 0px to 10px 10px, repeat, #15803D 50%, #1C9249 50%); }
+.scrim { -fx-background-color: rgba(15, 23, 42, 0.55); -fx-padding: 20; }
+.modal { -fx-background-color: -of-surface; -fx-background-radius: 18; -fx-padding: 22; -fx-spacing: 16; }
+.button.close { -fx-background-color: transparent; -fx-text-fill: -of-muted; -fx-padding: 2 8; -fx-font-size: 15px; }
+.soft { -fx-background-color: -of-bg; -fx-background-radius: 12; -fx-border-color: -of-outline; -fx-border-radius: 12; -fx-padding: 12; }
+.button.choice { -fx-background-color: -of-bg; -fx-border-color: -of-outline; -fx-padding: 12; }
+.qr-frame { -fx-background-color: white; -fx-border-color: -of-outline; -fx-border-width: 2; -fx-border-radius: 16; -fx-padding: 8; }
+.dot { -fx-fill: -of-primary; }
+.titled-pane > .title { -fx-background-color: -of-bg; -fx-background-radius: 12; -fx-border-color: -of-outline; -fx-border-radius: 12; -fx-padding: 10 12; }
+.titled-pane > .content { -fx-background-color: -of-surface; -fx-border-color: -of-outline; }
+.button.folder:hover { -fx-opacity: 1; -fx-background-color: #CBD5E1; }
+.button.eye, .device .button.eye { -fx-background-color: transparent; -fx-border-color: transparent; -fx-padding: 2 4; }
+.button.eye:hover, .device .button.eye:hover { -fx-opacity: 1; -fx-background-color: #E2E8F0; }
+.button.eye:focused, .device .button.eye:focused { -fx-border-color: -of-primary; }
+.eye .glyph { -fx-stroke: -of-muted; }
+.password-field { -fx-font-size: 13px; }

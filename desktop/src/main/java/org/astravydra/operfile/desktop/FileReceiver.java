@@ -16,7 +16,7 @@ import java.util.concurrent.Semaphore;
 public class FileReceiver implements Runnable {
     public interface Listener {
         void onStatus(String message);
-        boolean confirmFile(Protocol.FileInfo summary, List<Protocol.FileInfo> files) throws Exception;
+        boolean confirmFile(String senderName, Protocol.FileInfo summary, List<Protocol.FileInfo> files) throws Exception;
         void onPaired(String phoneIp);
         void onProgress(int percent);
         void onFileStarted(String name, long size);
@@ -123,7 +123,12 @@ public class FileReceiver implements Runnable {
             listener.onStatus("Ditolak. Ruang penyimpanan tidak cukup");
             return;
         }
-        boolean isAccepted = listener.confirmFile(summary, files);
+        String senderName = pairing.devices().stream()
+                .filter(device -> device.fingerprint().equals(fingerprint))
+                .map(DeviceStore.Device::name)
+                .findFirst()
+                .orElse("HP");
+        boolean isAccepted = listener.confirmFile(senderName, summary, files);
         Protocol.sendAnswer(isAccepted ? Protocol.Answer.ACCEPTED : Protocol.Answer.REJECTED, output);
         if (!isAccepted) {
             listener.onStatus("Ditolak");
