@@ -115,6 +115,7 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
         if (isDark) sceneRoot.getStyleClass().add("dark");
         themeButton.setGraphic(Ui.glyph(isDark ? Ui.SUN : Ui.MOON, 16));
         themeButton.setAccessibleText(isDark ? "Ganti ke mode terang" : "Ganti ke mode gelap");
+        if(window.isShowing()) WindowsTitleBar.apply(window, isDark);
     }
 
     private String addressText(DeviceStore.Device device) {
@@ -343,7 +344,9 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
         scene.getStylesheets().add(getClass().getResource("/operfile.css").toExternalForm());
         stage.setScene(scene);
         stage.setTitle("OperFile");
+        stage.getIcons().add(new Image(getClass().getResourceAsStream("/icon.png")));
         stage.show();
+        WindowsTitleBar.apply(stage, isDarkSaved);
 
         fileReceiver = new FileReceiver(pairing, saveLocation, this);
         startBackground(fileReceiver);
