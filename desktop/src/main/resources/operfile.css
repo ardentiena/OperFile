@@ -26,6 +26,7 @@
     -of-plain: white;
     -of-primary: #0F766E; -of-bg: #F8FAFC; -of-surface: #FFFFFF; -of-variant: #F1F5F9;
     -of-text: #0F172A; -of-muted: #64748B; -of-outline: #E2E8F0;
+    -fx-focus-color: transparent; -fx-faint-focus-color: transparent;
     -fx-font-family: "Segoe UI"; -fx-font-size: 13px; -fx-background-color: -of-bg;
 }
 .root.dark {
@@ -70,11 +71,11 @@
     -fx-text-fill: -of-text; -fx-font-weight: bold; -fx-padding: 8 14; -fx-cursor: hand;
 }
 .button:hover { -fx-opacity: 0.88; }
-.button:focused { -fx-border-color: -of-primary; -fx-border-width: 2; }
+.button:focus-visible { -fx-border-color: -of-primary; -fx-border-width: 2; }
 .button.primary { -fx-background-color: -of-primary; -fx-text-fill: -of-on-primary; }
 .button.primary .label { -fx-text-fill: -of-on-primary; }
 .button.primary .glyph { -fx-stroke: -of-on-primary; }
-.button.primary:focused { -fx-border-color: -of-focus; }
+.button.primary:focus-visible { -fx-border-color: -of-focus; }
 .button.success { -fx-background-color: -of-success; -fx-text-fill: -of-on-success; }
 .button.destructive { -fx-background-color: -of-danger; -fx-text-fill: -of-on-danger; }
 .button.outlined { -fx-background-color: -of-surface; -fx-border-color: -of-strong-line; }
@@ -116,7 +117,7 @@
 .disclosure .glyph, .neutral-glyph .glyph { -fx-stroke: -of-muted; }
 .panel { -fx-background-color: -of-surface; -fx-background-radius: 12; -fx-border-color: -of-outline; -fx-border-radius: 12; }
 .text-field { -fx-background-color: -of-bg; -fx-background-radius: 10; -fx-border-color: -of-strong-line; -fx-border-radius: 10; -fx-padding: 9 12; }
-.text-field:focused { -fx-border-color: -of-primary; }
+.text-field:focus-visible { -fx-border-color: -of-primary; }
 .scroll-pane, .scroll-pane > .viewport { -fx-background-color: transparent; -fx-background: transparent; }
 .accent { -fx-text-fill: -of-primary; -fx-font-weight: bold; }
 .file-name { -fx-font-weight: bold; }
@@ -140,7 +141,7 @@
 .button.folder:hover { -fx-opacity: 1; -fx-background-color: -of-strong-line; }
 .button.eye, .device .button.eye { -fx-background-color: transparent; -fx-border-color: transparent; -fx-padding: 2 4; }
 .button.eye:hover, .device .button.eye:hover { -fx-opacity: 1; -fx-background-color: -of-neutral; }
-.button.eye:focused, .device .button.eye:focused { -fx-border-color: -of-primary; }
+.button.eye:focus-visible, .device .button.eye:focus-visible { -fx-border-color: -of-primary; }
 .eye .glyph { -fx-stroke: -of-muted; }
 .password-field { -fx-font-size: 13px; }
 .text-field, .password-field { -fx-text-fill: -of-text; -fx-prompt-text-fill: -of-muted; }
@@ -150,3 +151,5 @@
 .scroll-bar, .scroll-bar > .track { -fx-background-color: transparent; }
 .scroll-bar > .thumb { -fx-background-color: -of-strong-line; -fx-background-radius: 6; }
 .scroll-bar > .increment-button, .scroll-bar > .decrement-button { -fx-background-color: transparent; }
+
+.titled-pane:focus-visible > .title { -fx-border-color: -of-primary; -fx-border-width: 2; }

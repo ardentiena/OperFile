@@ -164,9 +164,12 @@ public class MainActivity extends AppCompatActivity implements ReceiverService.U
         themeToggle.setContentDescription(isDark ? "Ganti ke mode terang" : "Ganti ke mode gelap");
         themeToggle.setOnClickListener(view -> {
             getSharedPreferences("settings", MODE_PRIVATE).edit().putBoolean("isDark", !isDark).apply();
+            ThemeTransition.capture(this);
             AppCompatDelegate.setDefaultNightMode(isDark
                     ? AppCompatDelegate.MODE_NIGHT_NO : AppCompatDelegate.MODE_NIGHT_YES);
         });
+
+        ThemeTransition.play(this);
 
         statusText = findViewById(R.id.statusText);
         ipInput = findViewById(R.id.ipInput);

@@ -83,6 +83,32 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
         return statusCard.getScene().getRoot();
     }
 
+    /** Menutup tampilan dengan gambar tema lama, lalu memudarkannya selama 0,5 detik. */
+    private void fadeToTheme(Button themeButton, boolean isDark) {
+        javafx.scene.Scene scene = themeButton.getScene();
+        javafx.scene.layout.Pane sceneRoot = (javafx.scene.layout.Pane) scene.getRoot();
+        double pixelScale = scene.getWindow().getOutputScaleX();
+        javafx.scene.SnapshotParameters parameters = new javafx.scene.SnapshotParameters();
+        parameters.setTransform(javafx.scene.transform.Transform.scale(pixelScale, pixelScale));
+        ImageView oldTheme = new ImageView(sceneRoot.snapshot(parameters, null));
+        oldTheme.setFitWidth(sceneRoot.getWidth());
+        oldTheme.setFitHeight(sceneRoot.getHeight());
+        oldTheme.setManaged(false);
+
+        themeButton.setDisable(true);
+        sceneRoot.getChildren().add(oldTheme);
+        applyTheme(themeButton, isDark);
+
+        javafx.animation.FadeTransition fade = new javafx.animation.FadeTransition(Duration.millis(200), oldTheme);
+        fade.setToValue(0);
+        fade.setInterpolator(javafx.animation.Interpolator.EASE_BOTH);
+        fade.setOnFinished(event -> {
+            sceneRoot.getChildren().remove(oldTheme);
+            themeButton.setDisable(false);
+        });
+        fade.play();
+    }
+
     private void applyTheme(Button themeButton, boolean isDark) {
         javafx.scene.Parent sceneRoot = themeButton.getScene().getRoot();
         sceneRoot.getStyleClass().remove("dark");
@@ -242,7 +268,7 @@ public class OperFileApplication extends Application implements FileReceiver.Lis
         badge.setMinWidth(Region.USE_PREF_SIZE);
         themeButton.setOnAction(event -> {
             boolean isDark = !root().getStyleClass().contains("dark");
-            applyTheme(themeButton, isDark);
+            fadeToTheme(themeButton, isDark);
             try {
                 Files.createDirectories(themeFile.getParent());
                 Files.writeString(themeFile, isDark ? "dark" : "light");
